@@ -19,6 +19,13 @@ corepack enable
 pnpm install
 ```
 
+### Replacement npm registry
+
+On hosts that cannot reach `registry.npmjs.org`, export `COREPACK_NPM_REGISTRY` (and `COREPACK_NPM_TOKEN` if the
+registry needs auth) before `pnpm dev` / `pnpm prod`. Corepack uses them on the host, and compose passes them to the
+cockpit image build as the `NPM_REGISTRY` build arg and the `npm_token` build secret. Build secrets need BuildKit, so
+the `docker buildx` plugin must be installed. Without these variables, everything uses `registry.npmjs.org`.
+
 ## Projects
 
 Nx project names match the compose service and container image names.
