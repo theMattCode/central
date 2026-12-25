@@ -53,7 +53,7 @@ const config = defineConfig(({ mode }) => ({
     tsconfigPaths: true,
   },
   server: {
-    allowedHosts: ['localhost', '127.0.0.1', 'archy.smelt-toad.ts.net'],
+    allowedHosts: ['localhost', '127.0.0.1', '.smelt-toad.ts.net'],
     hmr: {
       clientPort: 3000,
     },
