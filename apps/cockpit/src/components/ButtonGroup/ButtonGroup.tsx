@@ -30,7 +30,7 @@ export function ButtonGroup(props: Props) {
   };
 
   return (
-    <div class="flex flex-row items-center" role="radiogroup">
+    <div class="w-full flex flex-row items-stretch" role="radiogroup">
       <For each={props.options}>
         {(option) => {
           const isSelected = () => option.id === selected().id;
@@ -41,7 +41,7 @@ export function ButtonGroup(props: Props) {
               aria-checked={isSelected() ? 'true' : 'false'}
               style={{ '--option-color': option.style.optionColor }}
               class={[
-                'px-3 py-2 flex flex-row items-center gap-2 transition-all duration-200 glass-control first:rounded-l-md last:rounded-r-md text-(--color-txt)',
+                'min-w-0 flex-1 px-3 py-2 flex flex-row items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 glass-control first:rounded-l-md last:rounded-r-md text-(--color-txt)',
                 {
                   'border-(--option-color)': isSelected(),
                   'hover:border-(--option-color)/40': !isSelected(),

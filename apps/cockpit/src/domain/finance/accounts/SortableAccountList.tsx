@@ -35,12 +35,12 @@ export function SortableAccountList(props: Props) {
     <Show
       when={props.accounts.length > 0}
       fallback={
-        <Section class="col-span-full">
+        <Section>
           <p class="text-sm text-(--color-txt-sec)">{props.emptyMessage}</p>
         </Section>
       }
     >
-      <Section class="col-span-full">
+      <Section>
         <ul aria-label="Accounts" class="w-full flex flex-col divide-y divide-(--color-section-border)">
           <For each={props.accounts}>
             {(account, index) => (

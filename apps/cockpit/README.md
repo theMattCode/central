@@ -23,6 +23,18 @@ The `/jarvis` route is a browser-native voice HUD inspired by the linked Tkinter
 - Listening and turn-processing drive a more aggressive animation state.
 - Spoken reply playback feeds live output energy back into the center reactor, so the browser animation reacts to the streamed TTS audio.
 
+## Layout
+
+Pages are laid out mobile first:
+
+- Every route wraps its content in `PageContent`, a scrollable vertical stack of sections that stays at a readable
+  width (`max-w-6xl`) on wide screens.
+- Content that sits side by side uses `Grid` (as many equal columns as fit, one column on phones) or its own small
+  grid, such as the three KPIs on the transactions page. There is no page-wide column grid and no `col-span`.
+- A `Section` takes the height of its content; pass `h-full` where sections in a row should line up.
+- Inside a section, columns follow the section's width through container queries (`@md:`, `@4xl:`, ...), not the
+  viewport, so a form looks the same in a narrow column on desktop and on a phone.
+
 ## Styling
 
 The cockpit uses a moulded glass look defined in `src/styles.css`:

@@ -89,16 +89,13 @@ code {
   animation: rainbow 30s linear infinite;
 }
 
-.grid-layout {
-  @apply grid gap-4 grid-cols-2 md:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-12;
-}
-
-.section-base {
-  @apply transition-all self-start w-full h-full flex p-4 rounded-xl @container;
-}
-
 /* Glass components live in the components layer, so utilities on the element (border width/colour, tints) override them. */
 @layer components {
+  /* Layout of a section; it takes its content's height, so pass `h-full` where sections in a row should line up. */
+  .section-base {
+    @apply w-full min-w-0 flex p-4 rounded-xl @container;
+  }
+
   /* Raised glass pane for sections, cards and drawers. */
   .glass-panel {
     border: 1px solid var(--glass-border);

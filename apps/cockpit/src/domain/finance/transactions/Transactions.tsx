@@ -100,7 +100,7 @@ export function Transactions() {
   return (
     <>
       <Errored fallback={(error, reset) => <TransactionsError error={error()} onRetry={reset} />}>
-        <Loading fallback={<p class="col-span-full text-sm text-(--color-txt-sec)">Loading transactions...</p>}>
+        <Loading fallback={<p class="text-sm text-(--color-txt-sec)">Loading transactions...</p>}>
           <SummaryStrip summary={transactions.data.summary} />
           <TransactionForm
             accounts={accounts.data.accounts}
@@ -121,7 +121,7 @@ export function Transactions() {
           </button>
        */}
           <Show when={transactions.isRefreshing()}>
-            <p class="col-span-full text-sm text-(--color-txt-sec)">Updating transactions...</p>
+            <p class="text-sm text-(--color-txt-sec)">Updating transactions...</p>
           </Show>
           <TransactionList
             transactions={transactions.data.transactions}
@@ -136,7 +136,7 @@ export function Transactions() {
 
 function TransactionsError(props: { error: unknown; onRetry: () => void }) {
   return (
-    <div class="col-span-full flex flex-col gap-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
+    <div class="flex flex-col gap-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
       <span>{toErrorMessage(props.error)}</span>
       <button class="self-start underline" onClick={props.onRetry} type="button">
         Retry
@@ -184,7 +184,7 @@ function TransactionForm(props: TransactionFormProps) {
           void props.onSubmit();
         }}
       >
-        <div class="w-full grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+        <div class="w-full grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
           <label class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
             Direction
             <ButtonGroup
@@ -275,7 +275,7 @@ function TransactionForm(props: TransactionFormProps) {
           />
         </div>
         <Show when={props.error}>
-          <div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300 lg:col-span-5">
+          <div class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
             {props.error}
           </div>
         </Show>
@@ -295,7 +295,11 @@ function TransactionList(props: {
   return (
     <Show
       when={props.transactions.length > 0}
-      fallback={<p class="text-sm text-(--color-txt-sec)">No transactions for this month.</p>}
+      fallback={
+        <Section>
+          <p class="text-sm text-(--color-txt-sec)">No transactions for this month.</p>
+        </Section>
+      }
     >
       <Section>
         <div class="w-full hidden overflow-x-auto sm:block">
@@ -319,7 +323,7 @@ function TransactionList(props: {
             </tbody>
           </table>
         </div>
-        <div class="w-full flex flex-col gap-4 sm:hidden">
+        <div class="w-full flex flex-col divide-y divide-(--color-section-border) sm:hidden">
           <For each={props.transactions}>
             {(transaction) => (
               <TransactionCard transaction={transaction} onDelete={props.onDelete} onEdit={props.onEdit} />
@@ -381,40 +385,38 @@ function TransactionCard(props: {
   onEdit: (transaction: Transaction) => void;
 }) {
   return (
-    <Section>
-      <div class="w-full flex flex-col">
-        <div class="w-full flex items-start justify-between gap-3">
-          <div>
-            <div class="font-medium">{props.transaction.description}</div>
-            <div class="text-sm text-(--color-txt-sec)">
-              {props.transaction.transactionDate} - {props.transaction.financialAccountName}
-              {props.transaction.category ? ` - ${props.transaction.category}` : ''}
-            </div>
-            {props.transaction.note && <div class="mt-1 text-sm text-(--color-txt-sec)">{props.transaction.note}</div>}
+    <div class="w-full flex flex-col py-3 first:pt-0 last:pb-0">
+      <div class="w-full flex items-start justify-between gap-3">
+        <div>
+          <div class="font-medium">{props.transaction.description}</div>
+          <div class="text-sm text-(--color-txt-sec)">
+            {props.transaction.transactionDate} - {props.transaction.financialAccountName}
+            {props.transaction.category ? ` - ${props.transaction.category}` : ''}
           </div>
-          <div
-            class={[
-              'shrink-0 text-right font-semibold',
-              {
-                'text-emerald-600 dark:text-emerald-300': props.transaction.direction === 'income',
-                'text-rose-600 dark:text-rose-300': props.transaction.direction !== 'income',
-              },
-            ]}
-          >
-            {props.transaction.direction === 'income' ? '+' : '-'}
-            {props.transaction.amount} {props.transaction.currencyCode}
-          </div>
+          {props.transaction.note && <div class="mt-1 text-sm text-(--color-txt-sec)">{props.transaction.note}</div>}
         </div>
-        <div class="flex justify-end gap-1">
-          <IconButton label="Edit transaction" onClick={() => props.onEdit(props.transaction)}>
-            <Icon icon={EditIcon} class="h-5 w-5" />
-          </IconButton>
-          <IconButton label="Delete transaction" onClick={() => props.onDelete(props.transaction)}>
-            <Icon icon={DeleteIcon} class="h-5 w-5" />
-          </IconButton>
+        <div
+          class={[
+            'shrink-0 text-right font-semibold',
+            {
+              'text-emerald-600 dark:text-emerald-300': props.transaction.direction === 'income',
+              'text-rose-600 dark:text-rose-300': props.transaction.direction !== 'income',
+            },
+          ]}
+        >
+          {props.transaction.direction === 'income' ? '+' : '-'}
+          {props.transaction.amount} {props.transaction.currencyCode}
         </div>
       </div>
-    </Section>
+      <div class="flex justify-end gap-1">
+        <IconButton label="Edit transaction" onClick={() => props.onEdit(props.transaction)}>
+          <Icon icon={EditIcon} class="h-5 w-5" />
+        </IconButton>
+        <IconButton label="Delete transaction" onClick={() => props.onDelete(props.transaction)}>
+          <Icon icon={DeleteIcon} class="h-5 w-5" />
+        </IconButton>
+      </div>
+    </div>
   );
 }
 
