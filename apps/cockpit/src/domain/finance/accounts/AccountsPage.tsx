@@ -1,5 +1,6 @@
-import { createMemo, createSignal, Errored, Loading, Show } from 'solid-js';
+import { createMemo, createSignal, Loading, Show } from 'solid-js';
 import { MdFillAdd as AddIcon } from 'solid-icons/md';
+import { ResultBoundary } from '@/components/ResultBoundary/ResultBoundary.tsx';
 import { Section } from '@/components/Section/Section.tsx';
 import { AccountEditor } from '@/domain/finance/accounts/AccountEditor.tsx';
 import { ArchivedAccounts } from '@/domain/finance/accounts/ArchivedAccounts.tsx';
@@ -39,8 +40,8 @@ export function AccountsPage() {
         />
       </Section>
       <Show when={actionError()}>{(message) => <ErrorMessage message={message()} />}</Show>
-      <Errored fallback={(error) => <ErrorMessage message={toErrorMessage(error())} />}>
-        <Loading fallback={<p class="col-span-full text-sm text-(--color-txt-sec)">Loading accounts...</p>}>
+      <Loading fallback={<p class="col-span-full text-sm text-(--color-txt-sec)">Loading accounts...</p>}>
+        <ResultBoundary error={accounts.error()} fallback={(error) => <ErrorMessage message={toErrorMessage(error)} />}>
           <SortableAccountList
             accounts={activeAccounts()}
             emptyMessage={archivedAccounts().length > 0 ? 'No active accounts.' : 'No accounts yet.'}
@@ -54,8 +55,8 @@ export function AccountsPage() {
               onRestore={(account) => void runAccountAction(() => accounts.restore(account.id))}
             />
           </Show>
-        </Loading>
-      </Errored>
+        </ResultBoundary>
+      </Loading>
     </>
   );
 }

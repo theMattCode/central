@@ -8,6 +8,12 @@ Cockpit code follows SolidJS 2 semantics: JSX props stay reactive, stores use dr
 through derived stores and `Loading`/`Errored` boundaries, mutations use actions with optimistic state, effects
 separate tracked computation from imperative work, and component lifecycle cleanup uses `onSettled`.
 
+Async sources that are read during server rendering must not reject: Solid's stream renderer attaches its promise
+handlers late, so a request that fails early would terminate the server process. Wrap the request in `toAsyncResult`
+(`src/utils/asyncResult.ts`) and render it as `<Loading><ResultBoundary error={…}>…</ResultBoundary></Loading>`, with the
+boundary inside of `Loading`. Tests named `*.ssr.test.tsx` run with Solid's server renderer in a Node environment
+(`renderWithBlockedShell` in `src/testing/renderOnServer.tsx` reproduces the early failure).
+
 Current primary routes:
 
 - `/` for the overview dashboard
