@@ -8,12 +8,12 @@ interface Props {
 
 export function KPISection(props: Props) {
   return (
-    <Section class="col-span-1">
-      <div class="w-full h-full flex flex-col gap-1 text-center">
-        <div class="text-xs text-(--color-txt-sec) uppercase">{props.label}</div>
+    <Section class="h-full px-2 py-3 sm:p-4">
+      <div class="w-full min-w-0 flex flex-col gap-1 text-center">
+        <div class="text-xs text-(--color-txt-sec) uppercase tracking-wide">{props.label}</div>
         <div
           class={[
-            'text-xl font-semibold',
+            'text-base sm:text-xl font-semibold tabular-nums whitespace-nowrap',
             {
               'text-(--color-sem-positive)': props.tone === 'positive',
               'text-(--color-sem-negative)': props.tone === 'negative',

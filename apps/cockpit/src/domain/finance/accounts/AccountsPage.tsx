@@ -27,7 +27,7 @@ export function AccountsPage() {
 
   return (
     <>
-      <Section class="col-span-full">
+      <Section>
         <AccountEditor
           label="New account"
           initialValue={createEmptyFinancialAccountInput()}
@@ -40,7 +40,7 @@ export function AccountsPage() {
       </Section>
       <Show when={actionError()}>{(message) => <ErrorMessage message={message()} />}</Show>
       <Errored fallback={(error) => <ErrorMessage message={toErrorMessage(error())} />}>
-        <Loading fallback={<p class="col-span-full text-sm text-(--color-txt-sec)">Loading accounts...</p>}>
+        <Loading fallback={<p class="text-sm text-(--color-txt-sec)">Loading accounts...</p>}>
           <SortableAccountList
             accounts={activeAccounts()}
             emptyMessage={archivedAccounts().length > 0 ? 'No active accounts.' : 'No accounts yet.'}

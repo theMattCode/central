@@ -23,6 +23,36 @@ The `/jarvis` route is a browser-native voice HUD inspired by the linked Tkinter
 - Listening and turn-processing drive a more aggressive animation state.
 - Spoken reply playback feeds live output energy back into the center reactor, so the browser animation reacts to the streamed TTS audio.
 
+## Layout
+
+Pages are laid out mobile first:
+
+- Every route wraps its content in `PageContent`, a scrollable vertical stack of sections that stays at a readable
+  width (`max-w-6xl`) on wide screens.
+- Content that sits side by side uses `Grid` (as many equal columns as fit, one column on phones) or its own small
+  grid, such as the three KPIs on the transactions page. There is no page-wide column grid and no `col-span`.
+- A `Section` takes the height of its content; pass `h-full` where sections in a row should line up.
+- Inside a section, columns follow the section's width through container queries (`@md:`, `@4xl:`, ...), not the
+  viewport, so a form looks the same in a narrow column on desktop and on a phone.
+
+## Styling
+
+The cockpit uses a moulded glass look defined in `src/styles.css`:
+
+- `--glass-*` tokens hold the translucent fills, rim lights and shadows for light and dark mode.
+- `glass-panel` (sections, drawers) and `glass-control` (buttons, form fields) live in the `components` layer, so
+  utilities on the same element (border width/colour, tints) still override them.
+- `glass-panel` blurs its backdrop. A `backdrop-filter` makes the panel the containing block of `position: fixed`
+  descendants, so render overlays (dialogs, popovers) outside of panels, e.g. through a `Portal`.
+- `glass-tray` is the recessed, unblurred content area that the panels float on.
+- `glass-item` (navigation items) stays transparent and turns into a `glass-control` on hover or when its link is
+  the current page (`aria-current="page"`).
+- `glass-control` and `glass-item` show a `--color-focus` outline on keyboard focus (`:focus-visible`), so do not add
+  `outline-none` to them.
+
+The Jarvis HUD has no frame of its own: its grid fades out into the page, and its panels and controls use the same
+glass components and theme colours as the rest of the cockpit.
+
 ## Run
 
 From repository root:

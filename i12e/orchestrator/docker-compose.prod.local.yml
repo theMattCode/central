@@ -21,8 +21,16 @@ services:
         VITE_SENTRY_DSN: ${COCKPIT_SENTRY_DSN:-}
         VITE_SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
         SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+        NPM_REGISTRY: ${COREPACK_NPM_REGISTRY:-}
+      secrets:
+        - npm_token
 
   i12e-gateway:
     build:
       context: ../../..
       dockerfile: i12e/gateway/Dockerfile
+
+secrets:
+  # Auth token for the optional NPM_REGISTRY build arg; unset means no token.
+  npm_token:
+    environment: COREPACK_NPM_TOKEN

@@ -34,7 +34,7 @@ type WeatherWidgetContentProps = {
 
 function WeatherWidgetContent(props: WeatherWidgetContentProps) {
   return (
-    <div class="flex flex-col gap-2">
+    <div class="w-full flex flex-col gap-2">
       <Header location={props.location} isRefreshing={props.isRefreshing} onRefresh={props.onRefresh} />
       <WeatherCurrentSummary weather={props.weather} />
     </div>
@@ -54,19 +54,21 @@ function WeatherError(props: { error: unknown; onRetry: () => void }) {
 
 function Skeleton() {
   return (
-    <div class="w-full flex flex-col gap-2">
+    <div class="w-full flex flex-col gap-3">
       <div class="flex flex-row gap-2 items-center justify-between">
-        <div class="h-4 w-2/5 rounded bg-(--color-skeleton) animate-pulse" />
-        <div class="h-4 w-1/10 rounded bg-(--color-skeleton) animate-pulse" />
+        <div class="h-5 w-2/5 rounded bg-(--color-skeleton) animate-pulse" />
+        <div class="h-5 w-6 rounded bg-(--color-skeleton) animate-pulse" />
       </div>
-      <div class="flex flex-row gap-2 items-center justify-between">
-        <div class="h-20 w-2/5 rounded bg-(--color-skeleton) animate-pulse" />
-        <div class="w-2/5 flex flex-col gap-2">
-          <div class="h-4 rounded bg-(--color-skeleton) animate-pulse" />
-          <div class="h-4 rounded bg-(--color-skeleton) animate-pulse" />
-          <div class="h-4 rounded bg-(--color-skeleton) animate-pulse" />
-          <div class="h-4 rounded bg-(--color-skeleton) animate-pulse" />
-        </div>
+      <div class="flex flex-row gap-4 items-center justify-between">
+        <div class="h-24 w-24 rounded-full bg-(--color-skeleton) animate-pulse" />
+        <div class="h-10 w-2/5 rounded bg-(--color-skeleton) animate-pulse" />
+      </div>
+      <div class="flex flex-col gap-2">
+        <div class="h-4 rounded bg-(--color-skeleton) animate-pulse" />
+        <div class="h-4 rounded bg-(--color-skeleton) animate-pulse" />
+        <div class="h-4 rounded bg-(--color-skeleton) animate-pulse" />
+        <div class="h-4 rounded bg-(--color-skeleton) animate-pulse" />
+        <div class="h-4 rounded bg-(--color-skeleton) animate-pulse" />
       </div>
     </div>
   );
