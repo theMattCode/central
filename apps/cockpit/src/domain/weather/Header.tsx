@@ -1,9 +1,11 @@
 import type { WeatherLocation } from '@/domain/weather/model/model.ts';
 import { MdOutlineLocation_on as LocationIcon, MdFillUpdate as UpdateIcon } from 'solid-icons/md';
-import { getFormattedDate } from '@/utils/formatting.ts';
+import { formatDateTime } from '@/utils/formatting.ts';
 
 type Props = {
   location: WeatherLocation;
+  /** ISO timestamp of the shown weather data. */
+  fetchedAt: string;
   isRefreshing: boolean;
   onRefresh: () => void;
 };
@@ -32,7 +34,7 @@ export function Header(props: Props) {
             {props.location.latitude.toFixed(4)}, {props.location.longitude.toFixed(4)}
           </a>
         </div>
-        <span class="text-(--color-txt-sec)">{getFormattedDate()}</span>
+        <span class="text-(--color-txt-sec)">{formatDateTime(props.fetchedAt, props.location.timezone)}</span>
       </div>
     </header>
   );

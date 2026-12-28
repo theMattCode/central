@@ -101,6 +101,8 @@ The weather widget module owns its loading contract:
 - The route loader calls weather-module helpers for the initial widget data on the cockpit server.
 - Widget refreshes continue through a TanStack Start server function, so browsers never call backend directly.
 - Cockpit reads the backend weather API via `GET /api/v1/weather/current?lat=<latitude>&lon=<longitude>&timezone=<tz>`.
+- The header shows when the backend got the data from the weather provider (`meta.fetchedAt`), in German and in the time
+  zone of the location.
 - Configure the backend base URL on the cockpit server with `BACKEND_BASE_URL` (runtime) or `VITE_BACKEND_API_BASE_URL` (build-time fallback).
 
 If neither is set, cockpit uses `http://localhost:3010` as the local orchestrator default. Other runtimes should set `BACKEND_BASE_URL` explicitly instead of relying on endpoint probing.

@@ -35,6 +35,7 @@ const TEST_WEATHER_DATA: WeatherData = {
     pressure: 1013,
     cloudCover: 25,
   },
+  fetchedAt: '2026-12-28T12:05:26.468Z',
 };
 
 describe('useWeatherSnapshot', () => {

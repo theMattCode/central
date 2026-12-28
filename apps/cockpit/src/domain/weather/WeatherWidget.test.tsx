@@ -26,12 +26,26 @@ const WEATHER: WeatherData = {
     pressure: 1013,
     cloudCover: 25,
   },
+  fetchedAt: '2026-12-28T12:05:26.468Z',
 };
 
 describe('WeatherWidget', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it('shows when the weather was fetched, in the time zone of the location', async () => {
+    const location = { ...LOCATION, timezone: 'Asia/Tokyo' };
+    vi.mocked(fetchWeatherData)
+      .mockResolvedValueOnce({ ...WEATHER, location })
+      .mockResolvedValue({ ...WEATHER, location, fetchedAt: '2026-12-28T12:20:00Z' });
+    render(() => <WeatherWidget location={location} />);
+    expect(await screen.findByText('Montag, 28.12.2026, 21:05')).toBeDefined();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh weather' }));
+
+    expect(await screen.findByText('Montag, 28.12.2026, 21:20')).toBeDefined();
   });
 
   it('requests the weather again on retry', async () => {

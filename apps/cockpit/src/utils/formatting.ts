@@ -1,13 +1,9 @@
-import { LOCALE } from '@/utils/system';
-
 export function formatIsoHour(timeIso: string): string {
   const timeToken = timeIso.split('T')[1];
 
   return timeToken?.slice(0, 5) ?? timeIso;
 }
 
-// Example: Montag, 05.03.2026, 22:05
-// Example: Monday, 03/05/2026, 22:05
 const FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {
   weekday: 'long',
   day: '2-digit',
@@ -19,13 +15,11 @@ const FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {
 };
 
 /**
- * Formats the given date into a localized string based on predefined locale and format options.
- *
- * @param {Date} [date=new Date()] - The date to format. Defaults to the current date and time if not provided.
- * @return {string} The formatted date string.
+ * Formats an ISO timestamp in German, e.g. `Montag, 05.03.2026, 22:05`. Locale and time zone do not depend on the
+ * runtime, so the server renders the same text as the browser.
  */
-export function getFormattedDate(date: Date = new Date()): string {
-  return date.toLocaleString(LOCALE, FORMAT_OPTIONS);
+export function formatDateTime(timestamp: string, timeZone = 'Europe/Berlin'): string {
+  return new Date(timestamp).toLocaleString('de-DE', { ...FORMAT_OPTIONS, timeZone });
 }
 
 export function toErrorMessage(error: unknown): string {

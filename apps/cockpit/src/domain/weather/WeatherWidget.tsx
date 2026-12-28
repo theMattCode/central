@@ -39,7 +39,12 @@ type WeatherWidgetContentProps = {
 function WeatherWidgetContent(props: WeatherWidgetContentProps) {
   return (
     <div class="w-full flex flex-col gap-2">
-      <Header location={props.location} isRefreshing={props.isRefreshing} onRefresh={props.onRefresh} />
+      <Header
+        location={props.location}
+        fetchedAt={props.weather.fetchedAt}
+        isRefreshing={props.isRefreshing}
+        onRefresh={props.onRefresh}
+      />
       <WeatherCurrentSummary weather={props.weather} />
     </div>
   );
