@@ -94,6 +94,12 @@ The tests do not hydrate server-rendered pages. After changes to `ResultBoundary
 works on a page whose first request failed on the server: start cockpit with an unreachable `BACKEND_BASE_URL`, open
 `/finance/transactions`, start the backend and press Retry.
 
+## Time Zones
+
+The server always works in UTC, the browser in its own time zone. Code that depends on local time gets the time zone from
+`useTimeZone` (`src/utils/datetime/`). It starts with UTC on a page that the server rendered and switches to the browser's
+time zone right after hydration, so dates and data are corrected if the local day differs from the UTC day.
+
 ## Weather Widget
 
 The weather widget module owns its loading contract:
@@ -101,8 +107,7 @@ The weather widget module owns its loading contract:
 - The route loader calls weather-module helpers for the initial widget data on the cockpit server.
 - Widget refreshes continue through a TanStack Start server function, so browsers never call backend directly.
 - Cockpit reads the backend weather API via `GET /api/v1/weather/current?lat=<latitude>&lon=<longitude>&timezone=<tz>`.
-- The header shows when the backend got the data from the weather provider (`meta.fetchedAt`), in German and in the time
-  zone of the location.
+- The header shows when the backend got the data from the weather provider (`meta.fetchedAt`), in German.
 - Configure the backend base URL on the cockpit server with `BACKEND_BASE_URL` (runtime) or `VITE_BACKEND_API_BASE_URL` (build-time fallback).
 
 If neither is set, cockpit uses `http://localhost:3010` as the local orchestrator default. Other runtimes should set `BACKEND_BASE_URL` explicitly instead of relying on endpoint probing.
@@ -134,8 +139,7 @@ The `/finance/transactions` route manages manual income and expense transactions
   summary.
 - Every transaction is booked on a financial account. The account picker offers active `EUR` accounts and keeps an
   already assigned archived account when editing.
-- The list starts with the current month up to today. The cockpit image sets `TZ=Europe/Berlin`, so the server renders the
-  same range as the browser.
+- The list starts with the current month up to today.
 - Amounts are entered and displayed as decimal strings while backend persistence uses integer minor units.
 
 Failed requests for the transactions or accounts are written as structured logger records (`src/utils/logger`) with scope

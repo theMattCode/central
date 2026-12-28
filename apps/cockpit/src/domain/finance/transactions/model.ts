@@ -1,5 +1,3 @@
-import { getCurrentLocalDate } from '@/utils/datetime/datetime.ts';
-
 export type TransactionDirection = 'income' | 'expense';
 
 /** The transaction flow books in EUR only; only EUR accounts can be picked. */
@@ -51,7 +49,7 @@ export type TransactionFormState = {
   financialAccountId: string;
 };
 
-export function createEmptyTransactionFormState(transactionDate = getCurrentLocalDate()): TransactionFormState {
+export function createEmptyTransactionFormState(transactionDate: string): TransactionFormState {
   return {
     direction: 'expense',
     transactionDate,

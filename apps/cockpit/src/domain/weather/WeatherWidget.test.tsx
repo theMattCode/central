@@ -32,15 +32,16 @@ const WEATHER: WeatherData = {
 describe('WeatherWidget', () => {
   afterEach(() => {
     cleanup();
+    vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
 
-  it('shows when the weather was fetched, in the time zone of the location', async () => {
-    const location = { ...LOCATION, timezone: 'Asia/Tokyo' };
+  it('shows when the weather was fetched, in the time zone of the browser', async () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo');
     vi.mocked(fetchWeatherData)
-      .mockResolvedValueOnce({ ...WEATHER, location })
-      .mockResolvedValue({ ...WEATHER, location, fetchedAt: '2026-12-28T12:20:00Z' });
-    render(() => <WeatherWidget location={location} />);
+      .mockResolvedValueOnce(WEATHER)
+      .mockResolvedValue({ ...WEATHER, fetchedAt: '2026-12-28T12:20:00Z' });
+    render(() => <WeatherWidget location={LOCATION} />);
     expect(await screen.findByText('Montag, 28.12.2026, 21:05')).toBeDefined();
 
     await userEvent.click(screen.getByRole('button', { name: 'Refresh weather' }));

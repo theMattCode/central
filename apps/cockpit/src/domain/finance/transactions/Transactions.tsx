@@ -1,4 +1,4 @@
-import { createStore, For, Loading, Show } from 'solid-js';
+import { createEffect, createStore, For, Loading, Show, untrack } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import {
   MdFillAdd as AddIcon,
@@ -19,7 +19,9 @@ import {
   type TransactionFormState,
 } from '@/domain/finance/transactions/model.ts';
 import { useTransactions } from '@/domain/finance/transactions/data.ts';
+import { getCurrentDate } from '@/utils/datetime/datetime.ts';
 import { useDateRange } from '@/utils/datetime/useDateRange.ts';
+import { useTimeZone } from '@/utils/datetime/useTimeZone.ts';
 import { SummaryStrip } from '@/domain/finance/transactions/SummaryStrip.tsx';
 import { ResultBoundary } from '@/components/ResultBoundary/ResultBoundary.tsx';
 import { Section } from '@/components/Section/Section.tsx';
@@ -34,20 +36,33 @@ import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
 export type Direction = { value: TransactionDirection; label: string };
 
 export function Transactions() {
-  const { dateRange /*, onFromChanged, onToChanged */ } = useDateRange();
+  const timeZone = useTimeZone();
+  const { dateRange /*, onFromChanged, onToChanged */ } = useDateRange(timeZone);
   const transactions = useTransactions(dateRange);
   const accounts = useAccounts();
 
   const [state, setState] = createStore({
-    form: createEmptyTransactionFormState(),
+    form: createEmptyTransactionFormState(untrack(() => getCurrentDate(timeZone()))),
     editingTransactionId: null as string | null,
     formError: null as string | null,
   });
 
+  // The date suggested by the server is replaced by the date of the browser, unless another one was picked.
+  createEffect(
+    () => getCurrentDate(timeZone()),
+    (today, previous) => {
+      setState((current) => {
+        if (!current.editingTransactionId && current.form.transactionDate === previous) {
+          current.form.transactionDate = today;
+        }
+      });
+    },
+  );
+
   const resetForm = () => {
     setState((current) => {
       current.editingTransactionId = null;
-      current.form = createEmptyTransactionFormState();
+      current.form = createEmptyTransactionFormState(getCurrentDate(timeZone()));
       current.formError = null;
     });
   };

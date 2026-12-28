@@ -22,34 +22,21 @@ export function isIsoDateRange(value: unknown): value is IsoDateRange {
   );
 }
 
-function pad(value: number, length: number): string {
-  return value.toString().padStart(length, '0');
+export const SERVER_TIME_ZONE = 'UTC';
+
+export function getBrowserTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-type DateParts = { year: number; month: string; day: string };
-
-function getCurrentLocalDateParts(): DateParts {
-  const now = new Date();
-  return {
-    year: now.getFullYear(),
-    month: pad(now.getMonth() + 1, 2),
-    day: pad(now.getDate(), 2),
-  };
+export function getCurrentDate(timeZone: string): IsoDate {
+  // Swedish dates are written like ISO dates.
+  return new Date().toLocaleDateString('sv-SE', { timeZone });
 }
 
-export function getCurrentLocalDate(): string {
-  const { year, month, day } = getCurrentLocalDateParts();
-  return `${year}-${month}-${day}`;
-}
-
-export function getCurrentLocalMonth(): string {
-  const { year, month } = getCurrentLocalDateParts();
-  return `${year}-${month}`;
-}
-
-/** The current month up to today, both in local time. */
-export function getCurrentLocalMonthRange(): IsoDateRange {
-  return { from: `${getCurrentLocalMonth()}-01`, to: getCurrentLocalDate() };
+/** The current month up to today. */
+export function getCurrentMonthRange(timeZone: string): IsoDateRange {
+  const today = getCurrentDate(timeZone);
+  return { from: `${today.slice(0, 7)}-01`, to: today };
 }
 
 export function formatIsoHour(timeIso: string): string {
@@ -68,10 +55,7 @@ const FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {
   hour12: false,
 };
 
-/**
- * Formats an ISO timestamp in German, e.g. `Montag, 05.03.2026, 22:05`. Locale and time zone do not depend on the
- * runtime, so the server renders the same text as the browser.
- */
-export function formatDateTime(timestamp: string, timeZone = 'Europe/Berlin'): string {
+/** Formats an ISO timestamp in German, e.g. `Montag, 05.03.2026, 22:05`. */
+export function formatDateTime(timestamp: string, timeZone: string): string {
   return new Date(timestamp).toLocaleString('de-DE', { ...FORMAT_OPTIONS, timeZone });
 }
