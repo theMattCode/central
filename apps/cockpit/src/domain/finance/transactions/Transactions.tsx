@@ -19,7 +19,7 @@ import {
   type TransactionFormState,
 } from '@/domain/finance/transactions/model.ts';
 import { useTransactions } from '@/domain/finance/transactions/data.ts';
-import { getCurrentDate } from '@/utils/datetime/datetime.ts';
+import { getCurrentDate, isInDateRange } from '@/utils/datetime/datetime.ts';
 import { useDateRange } from '@/utils/datetime/useDateRange.ts';
 import { useTimeZone } from '@/utils/datetime/useTimeZone.ts';
 import { SummaryStrip } from '@/domain/finance/transactions/SummaryStrip.tsx';
@@ -45,6 +45,8 @@ export function Transactions() {
     form: createEmptyTransactionFormState(untrack(() => getCurrentDate(timeZone()))),
     editingTransactionId: null as string | null,
     formError: null as string | null,
+    /** Tells that a saved transaction is missing in the list on purpose. */
+    notice: null as string | null,
   });
 
   // The date suggested by the server is replaced by the date of the browser, unless another one was picked.
@@ -84,7 +86,10 @@ export function Transactions() {
   };
 
   const submitForm = async () => {
-    setState((current) => void (current.formError = null));
+    setState((current) => {
+      current.formError = null;
+      current.notice = null;
+    });
     const submittedId = state.editingTransactionId;
 
     try {
@@ -93,6 +98,10 @@ export function Transactions() {
         await transactions.update(submittedId, input);
       } else {
         await transactions.create(input);
+      }
+      if (!isInDateRange(input.transactionDate, dateRange)) {
+        const notice = `Saved. The list does not show ${input.transactionDate}, only ${dateRange.from} to ${dateRange.to}.`;
+        setState((current) => void (current.notice = notice));
       }
       // Keep the form if another transaction was opened for editing in the meantime.
       if (state.editingTransactionId === submittedId) resetForm();
@@ -145,6 +154,11 @@ export function Transactions() {
             <RefreshIcon class="h-5 w-5" />
           </button>
        */}
+          <Show when={state.notice}>
+            <p class="text-sm text-(--color-txt-sec)" role="status">
+              {state.notice}
+            </p>
+          </Show>
           <Show when={transactions.isRefreshing()}>
             <p class="text-sm text-(--color-txt-sec)">Updating transactions...</p>
           </Show>

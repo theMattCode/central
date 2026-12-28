@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatDateTime, getCurrentDate, getCurrentMonthRange } from '@/utils/datetime/datetime.ts';
+import { formatDateTime, getCurrentDate, getCurrentMonthRange, isInDateRange } from '@/utils/datetime/datetime.ts';
 
 describe('datetime', () => {
   beforeEach(() => {
@@ -22,6 +22,15 @@ describe('datetime', () => {
 
     expect(getCurrentMonthRange('UTC')).toEqual({ from: '2026-11-01', to: '2026-11-30' });
     expect(getCurrentMonthRange('Europe/Berlin')).toEqual({ from: '2026-12-01', to: '2026-12-01' });
+  });
+
+  it.each([
+    ['2026-11-30', false],
+    ['2026-12-01', true],
+    ['2026-12-28', true],
+    ['2026-12-29', false],
+  ])('checks whether %s is in the range', (date, expected) => {
+    expect(isInDateRange(date, { from: '2026-12-01', to: '2026-12-28' })).toBe(expected);
   });
 
   it('formats a timestamp in the given time zone', () => {

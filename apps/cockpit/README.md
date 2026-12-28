@@ -140,7 +140,8 @@ The `/finance/transactions` route manages manual income and expense transactions
   summary.
 - Every transaction is booked on a financial account. The account picker offers active `EUR` accounts and keeps an
   already assigned archived account when editing.
-- The list starts with the current month up to today.
+- The list starts with the current month up to today. After saving a transaction with another date, a notice tells that
+  the list does not show it.
 - Amounts can be entered with a decimal comma (`1.234,50`) or point (`1234.50`).
 - Amounts are sent and displayed as decimal strings while backend persistence uses integer minor units.
 

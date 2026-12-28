@@ -22,6 +22,10 @@ export function isIsoDateRange(value: unknown): value is IsoDateRange {
   );
 }
 
+export function isInDateRange(date: IsoDate, range: IsoDateRange): boolean {
+  return range.from <= date && date <= range.to;
+}
+
 export const SERVER_TIME_ZONE = 'UTC';
 
 export function getBrowserTimeZone(): string {

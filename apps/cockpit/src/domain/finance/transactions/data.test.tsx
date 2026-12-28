@@ -8,7 +8,7 @@ import { useTransactions, type TransactionsResource } from '@/domain/finance/tra
 import { type FinanceClient, type TransactionsResponse } from '@/domain/finance/financeClient.ts';
 import { FinanceClientProvider } from '@/domain/finance/FinanceClientContext.tsx';
 import type { IsoDateRange } from '@/utils/datetime/datetime.ts';
-import { createCashTransaction } from '@/domain/finance/transactions/api.ts';
+import { createCashTransaction, updateCashTransaction } from '@/domain/finance/transactions/api.ts';
 
 vi.mock('@/domain/finance/transactions/api.ts', () => ({
   createCashTransaction: vi.fn(),
@@ -105,6 +105,31 @@ describe('useTransactions', () => {
 
     expect(screen.getByTestId('transactions').textContent).toBe('saved');
     expect(resource().isMutating()).toBe(false);
+  });
+
+  it('does not show an optimistic create outside of the date range', async () => {
+    getTransactionsMock.mockResolvedValue(response([createTransaction({ id: 'first' })]));
+    const resource = renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
+    await screen.findByText('first');
+
+    const createPromise = resource().create(transactionInput({ transactionDate: '2026-04-30' }));
+    flush();
+
+    expect(resource().isMutating()).toBe(true);
+    expect(screen.getByTestId('transactions').textContent).toBe('first');
+    await createPromise;
+  });
+
+  it('removes a transaction at once when it is moved out of the date range', async () => {
+    getTransactionsMock.mockResolvedValue(response([createTransaction({ id: 'first' })]));
+    vi.mocked(updateCashTransaction).mockReturnValueOnce(new Promise(() => {}));
+    const resource = renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
+    await screen.findByText('first');
+
+    void resource().update('first', transactionInput({ transactionDate: '2026-06-01' }));
+    flush();
+
+    expect(screen.getByTestId('transactions').textContent).toBe('');
   });
 
   it('calculates optimistic totals without floating-point rounding errors', async () => {

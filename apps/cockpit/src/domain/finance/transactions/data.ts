@@ -16,6 +16,7 @@ import {
   updateCashTransaction,
 } from '@/domain/finance/transactions/api.ts';
 import { getLogger } from '@/domain/finance/log.ts';
+import { isInDateRange, type IsoDateRange } from '@/utils/datetime/datetime.ts';
 import { toAsyncResult, unwrapResult, type AsyncResult } from '@/utils/asyncResult.ts';
 
 export interface TransactionsData {
@@ -42,15 +43,13 @@ export interface TransactionsResource {
   update: (id: string, input: TransactionInput) => Promise<void>;
 }
 
-type TransactionsProps = { from: string; to: string };
-
 const EMPTY_SUMMARY: Summary = {
   incomeTotal: { amount: '0.00', currencyCode: 'EUR' },
   expenseTotal: { amount: '0.00', currencyCode: 'EUR' },
   netTotal: { amount: '0.00', currencyCode: 'EUR' },
 };
 
-export function useTransactions(dateRange: TransactionsProps): TransactionsResource {
+export function useTransactions(dateRange: IsoDateRange): TransactionsResource {
   const financeClient = useFinanceClient();
   const [result, setResult] = createOptimisticStore<AsyncResult<TransactionsData>>(
     () => {
@@ -106,6 +105,7 @@ export function useTransactions(dateRange: TransactionsProps): TransactionsResou
       updatedAt: now,
     };
     setData((current) => {
+      if (!isInDateRange(input.transactionDate, dateRange)) return;
       current.transactions.unshift(optimisticTransaction);
       updateDerivedData(current);
     });
@@ -119,11 +119,15 @@ export function useTransactions(dateRange: TransactionsProps): TransactionsResou
     setData((current) => {
       const index = current.transactions.findIndex((transaction) => transaction.id === id);
       if (index < 0) return;
-      current.transactions[index] = {
-        ...current.transactions[index],
-        ...input,
-        updatedAt: new Date().toISOString(),
-      };
+      if (isInDateRange(input.transactionDate, dateRange)) {
+        current.transactions[index] = {
+          ...current.transactions[index],
+          ...input,
+          updatedAt: new Date().toISOString(),
+        };
+      } else {
+        current.transactions.splice(index, 1);
+      }
       updateDerivedData(current);
     });
     yield updateCashTransaction({ data: { id, ...input } });

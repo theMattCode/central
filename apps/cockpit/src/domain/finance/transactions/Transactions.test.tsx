@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
@@ -90,6 +90,23 @@ describe('Transactions', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Income')).toBeDefined();
+  });
+
+  it('tells that a saved transaction is outside of the shown dates', async () => {
+    getTransactions.mockResolvedValue(RESPONSE);
+    vi.mocked(createCashTransaction).mockResolvedValue(RENT);
+    renderPage();
+    await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+    fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2020-01-15' } });
+
+    await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Saved\. The list does not show 2020-01-15/);
+
+    await userEvent.selectOptions(screen.getByLabelText('Account'), 'Girokonto');
+    await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
+
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   });
 
   it('keeps the direction when its label is clicked', async () => {
