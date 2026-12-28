@@ -23,6 +23,7 @@ import { useDateRange } from '@/utils/useDateRange.ts';
 import { SummaryStrip } from '@/domain/finance/transactions/SummaryStrip.tsx';
 import { ResultBoundary } from '@/components/ResultBoundary/ResultBoundary.tsx';
 import { Section } from '@/components/Section/Section.tsx';
+import { FormFields } from '@/components/FormFields/FormFields.tsx';
 import { Input } from '@/components/Input/Input.tsx';
 import { Icon } from '@/components/Icon/Icon.tsx';
 import { PayMoneyIcon, ReceiveMoneyIcon } from '@/components/Icon/OriginalIcons.tsx';
@@ -69,15 +70,17 @@ export function Transactions() {
 
   const submitForm = async () => {
     setState((current) => void (current.formError = null));
+    const submittedId = state.editingTransactionId;
 
     try {
       const input = toCashTransactionInput(state.form);
-      if (state.editingTransactionId) {
-        await transactions.update(state.editingTransactionId, input);
+      if (submittedId) {
+        await transactions.update(submittedId, input);
       } else {
         await transactions.create(input);
       }
-      resetForm();
+      // Keep the form if another transaction was opened for editing in the meantime.
+      if (state.editingTransactionId === submittedId) resetForm();
     } catch (error) {
       setState((current) => void (current.formError = toErrorMessage(error)));
     }
@@ -192,7 +195,10 @@ function TransactionForm(props: TransactionFormProps) {
           void props.onSubmit();
         }}
       >
-        <div class="w-full grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
+        <FormFields
+          class="w-full grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4"
+          disabled={props.isSubmitting}
+        >
           <label class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
             Direction
             <ButtonGroup
@@ -263,7 +269,7 @@ function TransactionForm(props: TransactionFormProps) {
             Note
             <Input value={props.form.note} onInput={(event) => updateForm({ note: event.currentTarget.value })} />
           </label>
-        </div>
+        </FormFields>
         <div class="flex gap-4 justify-end">
           <Show when={props.editing}>
             <Button
