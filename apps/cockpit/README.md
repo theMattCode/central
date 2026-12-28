@@ -22,7 +22,7 @@ Current primary routes:
 - `/` for the overview dashboard
 - `/finance/transactions` for income and expense management
 - `/finance/accounts` for financial account management
-- `/jarvis` for the dedicated Jarvis workspace
+- `/jarvis` for the dedicated Jarvis workspace (not in the navigation yet)
 
 ## Jarvis Route
 
