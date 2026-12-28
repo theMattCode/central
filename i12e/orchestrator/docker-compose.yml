@@ -91,6 +91,10 @@ services:
       context: ../..
       dockerfile: apps/cockpit/Dockerfile
       target: dev
+      args:
+        NPM_REGISTRY: ${COREPACK_NPM_REGISTRY:-}
+      secrets:
+        - npm_token
     image: central/app-cockpit:dev
     depends_on:
       service-backend:
@@ -344,3 +348,8 @@ volumes:
   central_stt_models:
   central_tts_models:
   central_llm_models:
+
+secrets:
+  # Auth token for the optional NPM_REGISTRY build arg; unset means no token.
+  npm_token:
+    environment: COREPACK_NPM_TOKEN

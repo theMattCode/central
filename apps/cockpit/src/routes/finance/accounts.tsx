@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/solid-router';
 import { AccountsPage } from '@/domain/finance/accounts/AccountsPage.tsx';
-import { GridLayout } from '@/components/GridLayout/GridLayout.tsx';
+import { PageContent } from '@/components/PageContent/PageContent.tsx';
 import { FinanceClientProvider } from '@/domain/finance/FinanceClientContext.tsx';
 import { DEFAULT_FINANCE_CLIENT } from '@/domain/finance/financeClient.ts';
 
@@ -14,9 +14,9 @@ export const Route = createFileRoute('/finance/accounts')({
 function AccountsRoute() {
   return (
     <FinanceClientProvider client={DEFAULT_FINANCE_CLIENT}>
-      <GridLayout>
+      <PageContent>
         <AccountsPage />
-      </GridLayout>
+      </PageContent>
     </FinanceClientProvider>
   );
 }

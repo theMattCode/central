@@ -9,7 +9,12 @@ WORKDIR /workspace
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/cockpit/package.json apps/cockpit/package.json
 
-RUN pnpm install --frozen-lockfile
+# Optional replacement for registry.npmjs.org (e.g. a pull-through cache) on hosts that cannot reach it.
+# Every registry access is wrapped by with-npm-registry; its auth token comes from the optional `npm_token` build secret.
+ARG NPM_REGISTRY=
+COPY apps/cockpit/with-npm-registry.sh /usr/local/bin/with-npm-registry
+RUN --mount=type=secret,id=npm_token,env=NPM_TOKEN \
+    with-npm-registry pnpm install --frozen-lockfile
 
 FROM base AS dev
 COPY . .
@@ -36,9 +41,12 @@ ENV SENTRY_RELEASE=$SENTRY_RELEASE
 COPY . .
 
 # Source maps are uploaded only when the optional `sentry_auth_token` build secret is provided.
+# `pnpm deploy` fetches registry metadata, so it needs the registry replacement as well.
+ARG NPM_REGISTRY=
 RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
+    --mount=type=secret,id=npm_token,env=NPM_TOKEN \
     pnpm --dir apps/cockpit run build \
-    && pnpm --filter @central/cockpit deploy --prod --legacy /workspace/cockpit-deploy
+    && with-npm-registry pnpm --filter @central/cockpit deploy --prod --legacy /workspace/cockpit-deploy
 
 FROM node:24-alpine AS prod
 ARG SENTRY_RELEASE=

@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/solid-router';
 import { WeatherWidget } from '@/domain/weather/WeatherWidget.tsx';
 import { LOCATION_MOESSINGEN, LOCATION_OBERNHEIM, LOCATION_TUEBINGEN } from '@/domain/weather/model/model.ts';
-import { GridLayout } from '@/components/GridLayout/GridLayout.tsx';
+import { PageContent } from '@/components/PageContent/PageContent.tsx';
+import { Grid } from '@/components/Grid/Grid.tsx';
 import { Section } from '@/components/Section/Section.tsx';
 
 export const Route = createFileRoute('/')({
@@ -10,16 +11,18 @@ export const Route = createFileRoute('/')({
 
 function Overview() {
   return (
-    <GridLayout>
-      <Section class="col-span-2 md:col-span-2 lg:col-span-2 2xl:col-span-2">
-        <WeatherWidget location={LOCATION_MOESSINGEN} />
-      </Section>
-      <Section class="col-span-2 md:col-span-2 lg:col-span-2 2xl:col-span-2">
-        <WeatherWidget location={LOCATION_OBERNHEIM} />
-      </Section>
-      <Section class="col-span-2 md:col-span-2 lg:col-span-2 2xl:col-span-2">
-        <WeatherWidget location={LOCATION_TUEBINGEN} />
-      </Section>
-    </GridLayout>
+    <PageContent>
+      <Grid minItemWidth="18rem">
+        <Section>
+          <WeatherWidget location={LOCATION_MOESSINGEN} />
+        </Section>
+        <Section>
+          <WeatherWidget location={LOCATION_OBERNHEIM} />
+        </Section>
+        <Section>
+          <WeatherWidget location={LOCATION_TUEBINGEN} />
+        </Section>
+      </Grid>
+    </PageContent>
   );
 }

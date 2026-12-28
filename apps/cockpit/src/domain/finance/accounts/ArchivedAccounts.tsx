@@ -20,7 +20,7 @@ export function ArchivedAccounts(props: Props) {
   const [expanded, setExpanded] = createSignal(false);
 
   return (
-    <Section class="col-span-full">
+    <Section>
       <button
         type="button"
         aria-expanded={expanded() ? 'true' : 'false'}
