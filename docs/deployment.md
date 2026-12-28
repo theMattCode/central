@@ -15,6 +15,7 @@ CI in `.github/workflows/ci.yml` owns release creation:
 7. Tag releases package a deploy bundle artifact containing:
    - `docker-compose.prod.yml`
    - `central-update`
+   - `central-backup`, `central-backup.service`, and `central-backup.timer`
    - `.env.prod.example`
 
 The release tag must point at a commit reachable from `main`; CI rejects release tags outside `main`.
@@ -76,6 +77,18 @@ If GHCR packages are private, log in on the host:
 docker login ghcr.io
 ```
 
+Expose the gateway over the tailnet:
+
+```bash
+tailscale serve --bg http://127.0.0.1:4000
+```
+
+Containers need a nameserver in the host's `/etc/resolv.conf`. If the host uses `systemd-resolved` and that file lists none, container DNS fails and the backend cannot reach Open-Meteo. Link the file to the resolver, then restart the stack:
+
+```bash
+sudo ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+```
+
 ## Deploy or update
 
 Run from the unpacked deploy bundle:
@@ -106,10 +119,10 @@ Major version jumps require explicit approval:
 
 The update script:
 
-1. writes `CENTRAL_VERSION` to `.env.prod`,
-2. pulls the selected image set,
+1. pulls the selected image set,
+2. writes `CENTRAL_VERSION` to `.env.prod`, so a failed pull keeps the previous version recorded,
 3. starts PostgreSQL and waits for health,
-4. creates a PostgreSQL backup for major jumps or when `--backup` is passed,
+4. creates a PostgreSQL backup unless `--skip-backup` is passed, and stops if the backup fails,
 5. runs migrations,
 6. starts `service-backend`, `app-cockpit`, and `i12e-gateway`,
 7. checks gateway and backend health,
@@ -117,7 +130,30 @@ The update script:
    `SENTRY_AUTH_TOKEN` is set (named after the version only when it is a pinned `vX.Y.Z` tag),
 9. prints Compose status.
 
-Backups are written to `backups/` next to the deploy bundle unless `BACKUP_DIR` overrides it. Use `--skip-backup` only when an external backup already exists.
+Backups are written to `backups/central-<timestamp>.dump` next to the deploy bundle unless `BACKUP_DIR` overrides it, and are not deleted automatically. Use `--skip-backup` only when an external backup already exists.
+
+## Daily backups
+
+`central-backup` writes `backups/central-daily-<timestamp>.dump` and deletes daily dumps older than 14 days (`BACKUP_KEEP_DAYS`). The systemd units expect the bundle in `/opt/central`. Install them once, after the first deploy, as the user that runs Docker:
+
+```bash
+sudo loginctl enable-linger "$USER"
+mkdir -p ~/.config/systemd/user
+cp central-backup.service central-backup.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now central-backup.timer
+```
+
+The timer runs at 03:00 server time. Check it with `systemctl --user list-timers` and `journalctl --user -u central-backup`.
+
+The dumps are on the same disk as the database, so they do not protect against losing the host. To restore a dump, stop the services that use the database first:
+
+```bash
+docker compose --env-file .env.prod --file docker-compose.prod.yml stop service-backend app-cockpit
+docker compose --env-file .env.prod --file docker-compose.prod.yml exec -T i12e-postgres \
+  pg_restore -U central -d central --clean --if-exists --exit-on-error < backups/<file>.dump
+docker compose --env-file .env.prod --file docker-compose.prod.yml up --detach --wait service-backend app-cockpit
+```
 
 ## Rollback
 
