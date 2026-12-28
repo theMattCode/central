@@ -4,6 +4,7 @@ use tokio_postgres::{Error, NoTls};
 
 use crate::domains::finance::accounts::{
     FinancialAccountDraft, FinancialAccountStatus, FinancialAccountStore, FinancialAccountType,
+    FinancialAccountWithBalance, OpeningBalance, OpeningBalanceDraft,
 };
 use crate::domains::finance::contracts::FinanceDataStore;
 use crate::domains::finance::model::{TransactionDirection, TransactionDraft, TransactionsQuery};
@@ -81,7 +82,12 @@ fn account_draft(name: &str, account_type: FinancialAccountType) -> FinancialAcc
         name: name.to_string(),
         account_type,
         primary_currency_code: "EUR".to_string(),
+        opening_balance: None,
     }
+}
+
+fn date(value: &str) -> NaiveDate {
+    value.parse().expect("valid date")
 }
 
 #[tokio::test]
@@ -145,17 +151,17 @@ async fn list_financial_accounts_orders_active_first_then_by_display_order() {
         .expect("archive A and move B");
 
     let accounts = repository
-        .list_financial_accounts()
+        .list_financial_accounts(date("2026-10-15"))
         .await
         .expect("list accounts");
 
     let names = accounts
         .iter()
-        .map(|account| account.name.as_str())
+        .map(|account| account.account.name.as_str())
         .collect::<Vec<_>>();
     assert_eq!(names, ["C", "B", "A"]);
-    assert_eq!(accounts[2].status, FinancialAccountStatus::Archived);
-    assert!(accounts[2].archived_at.is_some());
+    assert_eq!(accounts[2].account.status, FinancialAccountStatus::Archived);
+    assert!(accounts[2].account.archived_at.is_some());
 }
 
 async fn insert_expense(database: &TestDatabase, account_id: &str) {
@@ -190,6 +196,7 @@ async fn update_financial_account_changes_metadata() {
                 name: "Travel wallet".to_string(),
                 account_type: FinancialAccountType::Credit,
                 primary_currency_code: "USD".to_string(),
+                opening_balance: None,
             },
         )
         .await
@@ -415,7 +422,7 @@ async fn reorder_financial_accounts_only_touches_moved_accounts() {
     let repository = connect_repository(&database).await;
     let ids = create_accounts(&repository, &["A", "B", "C"]).await;
     let before = repository
-        .list_financial_accounts()
+        .list_financial_accounts(date("2026-10-15"))
         .await
         .expect("list accounts");
 
@@ -424,7 +431,11 @@ async fn reorder_financial_accounts_only_touches_moved_accounts() {
         .await
         .expect("swap A and B");
 
-    let c_before = before.iter().find(|account| account.name == "C").unwrap();
+    let c_before = before
+        .iter()
+        .map(|listed| &listed.account)
+        .find(|account| account.name == "C")
+        .unwrap();
     let c_after = after.iter().find(|account| account.name == "C").unwrap();
     assert_eq!(c_after.updated_at, c_before.updated_at);
 }
@@ -488,12 +499,12 @@ async fn reorder_financial_accounts_rejects_ids_that_are_not_exactly_the_active_
     }
 
     let unchanged = repository
-        .list_financial_accounts()
+        .list_financial_accounts(date("2026-10-15"))
         .await
         .expect("list accounts");
     let order = unchanged
         .iter()
-        .map(|account| (account.name.as_str(), account.display_order))
+        .map(|account| (account.account.name.as_str(), account.account.display_order))
         .collect::<Vec<_>>();
     assert_eq!(order, [("A", 0), ("B", 1), ("C", 2)]);
 }
@@ -755,4 +766,324 @@ async fn update_transaction_with_malformed_account_id_is_a_bad_request() {
         .expect_err("malformed account id");
 
     assert!(matches!(error, ApiError::BadRequest(_)), "{error:?}");
+}
+
+fn draft_with_opening_balance(
+    name: &str,
+    amount_minor_units: i64,
+    opening_date: &str,
+) -> FinancialAccountDraft {
+    FinancialAccountDraft {
+        opening_balance: Some(OpeningBalanceDraft {
+            amount_minor_units,
+            date: date(opening_date),
+        }),
+        ..account_draft(name, FinancialAccountType::Bank)
+    }
+}
+
+fn opening_balance(amount: &str, opening_date: &str) -> Option<OpeningBalance> {
+    Some(OpeningBalance {
+        amount: amount.to_string(),
+        date: date(opening_date),
+    })
+}
+
+async fn list_single_account(
+    repository: &FinanceRepository,
+    on: &str,
+) -> FinancialAccountWithBalance {
+    let mut accounts = repository
+        .list_financial_accounts(date(on))
+        .await
+        .expect("list accounts");
+    assert_eq!(accounts.len(), 1);
+    accounts.remove(0)
+}
+
+async fn book(
+    repository: &FinanceRepository,
+    account_id: &str,
+    direction: TransactionDirection,
+    amount_minor_units: i64,
+    on: &str,
+) {
+    repository
+        .create_transaction(&TransactionDraft {
+            direction,
+            transaction_date: date(on),
+            amount_minor_units,
+            ..transaction_draft(account_id)
+        })
+        .await
+        .expect("create transaction");
+}
+
+/// Current balance and, if there is one, amount and date of the forecast.
+fn balance_of(account: &FinancialAccountWithBalance) -> Option<(String, Option<(String, String)>)> {
+    account.balance.as_ref().map(|balance| {
+        (
+            balance.current.amount.clone(),
+            balance
+                .month_end_forecast
+                .as_ref()
+                .map(|forecast| (forecast.money.amount.clone(), forecast.date.to_string())),
+        )
+    })
+}
+
+#[tokio::test]
+async fn create_financial_account_stores_the_opening_balance() {
+    let database = TestDatabase::start().await;
+    let repository = connect_repository(&database).await;
+
+    let created = repository
+        .create_financial_account(&draft_with_opening_balance("Loan", -123_450, "2026-10-01"))
+        .await
+        .expect("create account");
+
+    assert_eq!(
+        created.opening_balance,
+        opening_balance("-1234.50", "2026-10-01")
+    );
+    let listed = list_single_account(&repository, "2026-10-15").await;
+    assert_eq!(listed.account, created);
+}
+
+#[tokio::test]
+async fn update_financial_account_adds_changes_and_removes_the_opening_balance() {
+    let database = TestDatabase::start().await;
+    let repository = connect_repository(&database).await;
+    let without = account_draft("Girokonto", FinancialAccountType::Bank);
+    let created = repository
+        .create_financial_account(&without)
+        .await
+        .expect("create account");
+    assert_eq!(created.opening_balance, None);
+
+    for (draft, expected) in [
+        (
+            draft_with_opening_balance("Girokonto", 0, "2026-10-01"),
+            opening_balance("0.00", "2026-10-01"),
+        ),
+        (
+            draft_with_opening_balance("Girokonto", 5_000, "2026-10-02"),
+            opening_balance("50.00", "2026-10-02"),
+        ),
+        (without, None),
+    ] {
+        let updated = repository
+            .update_financial_account(&created.id, &draft)
+            .await
+            .expect("update account");
+
+        assert_eq!(updated.opening_balance, expected);
+        let listed = list_single_account(&repository, "2026-10-15").await;
+        assert_eq!(listed.account, updated);
+    }
+}
+
+#[tokio::test]
+async fn financial_accounts_reject_an_incomplete_opening_balance() {
+    let database = TestDatabase::start().await;
+    insert_account(&database, "bank")
+        .await
+        .expect("insert account");
+    let (client, connection) = tokio_postgres::connect(database.url(), NoTls)
+        .await
+        .expect("connect to test database");
+    tokio::spawn(connection);
+
+    for assignment in [
+        "opening_balance_minor_units = 100",
+        "opening_balance_date = '2026-10-01'",
+    ] {
+        let error = client
+            .batch_execute(&format!(
+                "UPDATE service_finance.financial_accounts SET {assignment}"
+            ))
+            .await
+            .expect_err(assignment);
+
+        assert_eq!(
+            error.code(),
+            Some(&SqlState::CHECK_VIOLATION),
+            "{assignment}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn balance_counts_transactions_from_the_opening_date_through_month_end() {
+    use TransactionDirection::{Expense, Income};
+
+    let database = TestDatabase::start().await;
+    let repository = connect_repository(&database).await;
+    let account = repository
+        .create_financial_account(&draft_with_opening_balance(
+            "Girokonto",
+            100_000,
+            "2026-10-05",
+        ))
+        .await
+        .expect("create account");
+    let other = repository
+        .create_financial_account(&draft_with_opening_balance("Other", 700, "2026-10-05"))
+        .await
+        .expect("create other account");
+
+    // Every amount has its own digit, so a wrongly counted transaction shows in the result.
+    for (direction, amount_minor_units, on) in [
+        (Expense, 1, "2026-10-04"),
+        (Expense, 20, "2026-10-05"),
+        (Income, 300, "2026-10-15"),
+        (Expense, 4_000, "2026-10-16"),
+        (Income, 50_000, "2026-10-31"),
+        (Expense, 600_000, "2026-11-01"),
+    ] {
+        book(&repository, &account.id, direction, amount_minor_units, on).await;
+    }
+    let (client, connection) = tokio_postgres::connect(database.url(), NoTls)
+        .await
+        .expect("connect to test database");
+    tokio::spawn(connection);
+    client
+        .execute(
+            "INSERT INTO service_finance.ledger_entries
+               (entry_kind, entry_status, candidate_kind, financial_account_id, transaction_date,
+                description, amount_minor_units, currency_code)
+             VALUES ('expense', 'candidate', 'imported', $1::text::uuid, '2026-10-15', 'Candidate',
+                7000000, 'EUR')",
+            &[&account.id],
+        )
+        .await
+        .expect("insert candidate");
+
+    let accounts = repository
+        .list_financial_accounts(date("2026-10-15"))
+        .await
+        .expect("list accounts");
+
+    assert_eq!(accounts[0].account.id, account.id);
+    assert_eq!(
+        balance_of(&accounts[0]),
+        Some((
+            "1002.80".to_string(),
+            Some(("1462.80".to_string(), "2026-10-31".to_string()))
+        ))
+    );
+    assert_eq!(accounts[1].account.id, other.id);
+    assert_eq!(balance_of(&accounts[1]), Some(("7.00".to_string(), None)));
+}
+
+#[tokio::test]
+async fn balance_is_missing_without_an_applicable_opening_balance() {
+    let database = TestDatabase::start().await;
+    let repository = connect_repository(&database).await;
+    let account = repository
+        .create_financial_account(&account_draft("Girokonto", FinancialAccountType::Bank))
+        .await
+        .expect("create account");
+    book(
+        &repository,
+        &account.id,
+        TransactionDirection::Income,
+        100,
+        "2026-10-01",
+    )
+    .await;
+    let listed = list_single_account(&repository, "2026-10-15").await;
+    assert_eq!(balance_of(&listed), None);
+
+    repository
+        .update_financial_account(
+            &account.id,
+            &draft_with_opening_balance("Girokonto", 500, "2026-10-16"),
+        )
+        .await
+        .expect("set a future opening balance");
+
+    let before = list_single_account(&repository, "2026-10-15").await;
+    assert_eq!(balance_of(&before), None);
+    let on_the_day = list_single_account(&repository, "2026-10-16").await;
+    assert_eq!(balance_of(&on_the_day), Some(("5.00".to_string(), None)));
+}
+
+#[tokio::test]
+async fn balance_forecast_ends_on_the_last_day_of_the_month() {
+    for (today, month_end, next_month) in [
+        ("2026-12-28", "2026-12-31", "2027-01-01"),
+        ("2028-02-28", "2028-02-29", "2028-03-01"),
+    ] {
+        let database = TestDatabase::start().await;
+        let repository = connect_repository(&database).await;
+        let account = repository
+            .create_financial_account(&draft_with_opening_balance("Girokonto", 1_000, today))
+            .await
+            .expect("create account");
+        let income = TransactionDirection::Income;
+        book(&repository, &account.id, income.clone(), 20, month_end).await;
+        book(&repository, &account.id, income, 3, next_month).await;
+
+        let listed = list_single_account(&repository, today).await;
+        assert_eq!(
+            balance_of(&listed),
+            Some((
+                "10.00".to_string(),
+                Some(("10.20".to_string(), month_end.to_string()))
+            ))
+        );
+        let on_month_end = list_single_account(&repository, month_end).await;
+        assert_eq!(balance_of(&on_month_end), Some(("10.20".to_string(), None)));
+    }
+}
+
+#[tokio::test]
+async fn balance_forecast_is_shown_if_upcoming_transactions_cancel_out() {
+    let database = TestDatabase::start().await;
+    let repository = connect_repository(&database).await;
+    let account = repository
+        .create_financial_account(&draft_with_opening_balance(
+            "Girokonto",
+            1_000,
+            "2026-10-01",
+        ))
+        .await
+        .expect("create account");
+    for direction in [TransactionDirection::Income, TransactionDirection::Expense] {
+        book(&repository, &account.id, direction, 5_000, "2026-10-20").await;
+    }
+
+    let listed = list_single_account(&repository, "2026-10-15").await;
+
+    assert_eq!(
+        balance_of(&listed),
+        Some((
+            "10.00".to_string(),
+            Some(("10.00".to_string(), "2026-10-31".to_string()))
+        ))
+    );
+}
+
+#[tokio::test]
+async fn balance_covers_archived_accounts_and_uses_the_account_currency() {
+    let database = TestDatabase::start().await;
+    let repository = connect_repository(&database).await;
+    let account = repository
+        .create_financial_account(&FinancialAccountDraft {
+            primary_currency_code: "USD".to_string(),
+            ..draft_with_opening_balance("Dollars", 1_000, "2026-10-01")
+        })
+        .await
+        .expect("create account");
+    repository
+        .archive_financial_account(&account.id)
+        .await
+        .expect("archive account");
+
+    let listed = list_single_account(&repository, "2026-10-15").await;
+
+    let balance = listed.balance.expect("balance of archived account");
+    assert_eq!(balance.current.amount, "10.00");
+    assert_eq!(balance.current.currency_code, "USD");
 }

@@ -1,16 +1,17 @@
 use std::{sync::Arc, time::Duration};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
 use tokio_postgres::{config::Host, error::SqlState, Client, NoTls, Row};
 use tracing::{error, info, warn};
 
 use crate::domains::finance::accounts::{
     FinancialAccount, FinancialAccountDraft, FinancialAccountStatus, FinancialAccountStore,
-    FinancialAccountType,
+    FinancialAccountType, FinancialAccountWithBalance, OpeningBalance, OpeningBalanceDraft,
 };
+use crate::domains::finance::balances::{AccountBalance, BalanceForecast};
 use crate::domains::finance::contracts::FinanceDataStore;
 use crate::domains::finance::model::{
-    format_amount_minor_units, summarize, TransactionDirection, TransactionDraft,
+    format_amount_minor_units, summarize, MoneyAmount, TransactionDirection, TransactionDraft,
     TransactionListResponse, TransactionResponse, TransactionsQuery,
 };
 use crate::error::ApiError;
@@ -26,8 +27,42 @@ const FINANCIAL_ACCOUNT_COLUMNS: &str = r#"
   display_order,
   status,
   archived_at,
+  opening_balance_minor_units,
+  opening_balance_date,
   created_at,
   updated_at
+"#;
+
+const FINANCIAL_ACCOUNT_ORDER: &str = "status = 'archived', display_order, name, id";
+
+/// Balances on `$1` with a forecast for `$2`, the last day of the same month. Transactions before
+/// the opening date are already part of the opening balance. The balance columns are null for
+/// accounts whose opening balance is missing or applies later.
+const SELECT_ACCOUNTS_WITH_BALANCE_SQL: &str = r#"
+SELECT {columns}, current_minor_units, month_end_minor_units, has_upcoming_entries
+FROM service_finance.financial_accounts AS accounts
+LEFT JOIN LATERAL (
+  SELECT
+    (accounts.opening_balance_minor_units
+      + COALESCE(sum(signed_minor_units) FILTER (WHERE transaction_date <= $1), 0)
+    )::bigint AS current_minor_units,
+    (accounts.opening_balance_minor_units
+      + COALESCE(sum(signed_minor_units), 0)
+    )::bigint AS month_end_minor_units,
+    COALESCE(bool_or(transaction_date > $1), false) AS has_upcoming_entries
+  FROM (
+    SELECT
+      transaction_date,
+      CASE entry_kind WHEN 'income' THEN amount_minor_units ELSE -amount_minor_units END
+        AS signed_minor_units
+    FROM service_finance.ledger_entries
+    WHERE financial_account_id = accounts.id
+      AND entry_kind IN ('income', 'expense')
+      AND entry_status = 'confirmed'
+      AND transaction_date BETWEEN accounts.opening_balance_date AND $2
+  ) AS entries
+) AS balances ON accounts.opening_balance_date <= $1
+ORDER BY {order}
 "#;
 
 /// Final select of every transaction query; the queried entry is always aliased `entry`.
@@ -450,17 +485,29 @@ impl FinanceDataStore for FinanceRepository {
 
 #[async_trait::async_trait]
 impl FinancialAccountStore for FinanceRepository {
-    async fn list_financial_accounts(&self) -> Result<Vec<FinancialAccount>, ApiError> {
-        let sql = format!(
-            "SELECT {FINANCIAL_ACCOUNT_COLUMNS}
-             FROM service_finance.financial_accounts
-             ORDER BY status = 'archived', display_order, name, id"
-        );
-        let rows = self.client.query(&sql, &[]).await.map_err(|error| {
-            ApiError::Internal(format!("Failed to list financial accounts: {error}"))
-        })?;
+    async fn list_financial_accounts(
+        &self,
+        date: NaiveDate,
+    ) -> Result<Vec<FinancialAccountWithBalance>, ApiError> {
+        let month_end = last_day_of_month(date)?;
+        let sql = SELECT_ACCOUNTS_WITH_BALANCE_SQL
+            .replace("{columns}", FINANCIAL_ACCOUNT_COLUMNS)
+            .replace("{order}", FINANCIAL_ACCOUNT_ORDER);
+        let rows = self
+            .client
+            .query(&sql, &[&date, &month_end])
+            .await
+            .map_err(|error| {
+                ApiError::Internal(format!("Failed to list financial accounts: {error}"))
+            })?;
 
-        rows.iter().map(row_to_financial_account).collect()
+        rows.iter()
+            .map(|row| {
+                let account = row_to_financial_account(row)?;
+                let balance = row_to_balance(row, &account.primary_currency_code, month_end);
+                Ok(FinancialAccountWithBalance { account, balance })
+            })
+            .collect()
     }
 
     async fn create_financial_account(
@@ -470,12 +517,14 @@ impl FinancialAccountStore for FinanceRepository {
         // New accounts go to the end of the active order.
         let sql = format!(
             "INSERT INTO service_finance.financial_accounts
-               (name, account_type, primary_currency_code, display_order)
-             SELECT $1, $2, $3, COALESCE(max(display_order) + 1, 0)
+               (name, account_type, primary_currency_code, opening_balance_minor_units,
+                opening_balance_date, display_order)
+             SELECT $1, $2, $3, $4::bigint, $5::date, COALESCE(max(display_order) + 1, 0)
              FROM service_finance.financial_accounts
              WHERE status = 'active'
              RETURNING {FINANCIAL_ACCOUNT_COLUMNS}"
         );
+        let (opening_minor_units, opening_date) = opening_balance_columns(draft);
         let row = self
             .client
             .query_one(
@@ -484,6 +533,8 @@ impl FinancialAccountStore for FinanceRepository {
                     &draft.name,
                     &draft.account_type.as_str(),
                     &draft.primary_currency_code,
+                    &opening_minor_units,
+                    &opening_date,
                 ],
             )
             .await
@@ -501,10 +552,12 @@ impl FinancialAccountStore for FinanceRepository {
     ) -> Result<FinancialAccount, ApiError> {
         let sql = format!(
             "UPDATE service_finance.financial_accounts
-             SET name = $2, account_type = $3, primary_currency_code = $4, updated_at = now()
+             SET name = $2, account_type = $3, primary_currency_code = $4,
+                 opening_balance_minor_units = $5, opening_balance_date = $6, updated_at = now()
              WHERE id = $1::text::uuid
              RETURNING {FINANCIAL_ACCOUNT_COLUMNS}"
         );
+        let (opening_minor_units, opening_date) = opening_balance_columns(draft);
         let row = self
             .client
             .query_opt(
@@ -514,6 +567,8 @@ impl FinancialAccountStore for FinanceRepository {
                     &draft.name,
                     &draft.account_type.as_str(),
                     &draft.primary_currency_code,
+                    &opening_minor_units,
+                    &opening_date,
                 ],
             )
             .await
@@ -617,7 +672,16 @@ SELECT is_valid FROM validation
             return Err(invalid_ids());
         }
 
-        self.list_financial_accounts().await
+        let sql = format!(
+            "SELECT {FINANCIAL_ACCOUNT_COLUMNS}
+             FROM service_finance.financial_accounts
+             ORDER BY {FINANCIAL_ACCOUNT_ORDER}"
+        );
+        let rows = self.client.query(&sql, &[]).await.map_err(|error| {
+            ApiError::Internal(format!("Failed to list financial accounts: {error}"))
+        })?;
+
+        rows.iter().map(row_to_financial_account).collect()
     }
 }
 
@@ -653,6 +717,50 @@ fn financial_account_error(id: &str, action: &str, error: tokio_postgres::Error)
     }
 }
 
+fn opening_balance_columns(draft: &FinancialAccountDraft) -> (Option<i64>, Option<NaiveDate>) {
+    draft
+        .opening_balance
+        .as_ref()
+        .map(|opening| (opening.amount_minor_units, opening.date))
+        .unzip()
+}
+
+fn last_day_of_month(date: NaiveDate) -> Result<NaiveDate, ApiError> {
+    date.with_day(1)
+        .and_then(|first| first.checked_add_months(Months::new(1)))
+        .and_then(|next_month| next_month.pred_opt())
+        .ok_or_else(|| ApiError::Internal(format!("Month of {date} is out of supported range")))
+}
+
+fn row_to_balance(row: &Row, currency_code: &str, month_end: NaiveDate) -> Option<AccountBalance> {
+    let money = |amount_minor_units| MoneyAmount {
+        amount: format_amount_minor_units(amount_minor_units),
+        currency_code: currency_code.to_string(),
+    };
+    let current = row.get::<_, Option<i64>>("current_minor_units")?;
+    let forecast = row
+        .get::<_, Option<i64>>("month_end_minor_units")
+        .filter(|_| row.get::<_, Option<bool>>("has_upcoming_entries") == Some(true));
+
+    Some(AccountBalance {
+        current: money(current),
+        month_end_forecast: forecast.map(|amount_minor_units| BalanceForecast {
+            money: money(amount_minor_units),
+            date: month_end,
+        }),
+    })
+}
+
+fn row_to_opening_balance(row: &Row) -> Option<OpeningBalance> {
+    let amount_minor_units = row.get::<_, Option<i64>>("opening_balance_minor_units")?;
+    let date = row.get::<_, Option<NaiveDate>>("opening_balance_date")?;
+
+    Some(OpeningBalance::from(&OpeningBalanceDraft {
+        amount_minor_units,
+        date,
+    }))
+}
+
 fn row_to_financial_account(row: &Row) -> Result<FinancialAccount, ApiError> {
     let account_type =
         FinancialAccountType::try_from(row.get::<_, &str>("account_type")).map_err(|_| {
@@ -673,6 +781,7 @@ fn row_to_financial_account(row: &Row) -> Result<FinancialAccount, ApiError> {
         display_order: row.get("display_order"),
         status: FinancialAccountStatus::try_from(row.get::<_, &str>("status"))?,
         archived_at: row.get("archived_at"),
+        opening_balance: row_to_opening_balance(row),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     })

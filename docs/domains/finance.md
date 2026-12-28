@@ -10,7 +10,7 @@ Backend code: `services/backend/src/domains/finance`. Cockpit code: `apps/cockpi
 
 - **Implemented end to end:**
   - **Financial Accounts**: create, edit, reorder, archive, and restore (`/api/v1/finance/accounts`, Cockpit route
-    `/finance/accounts`).
+    `/finance/accounts`), with an optional **Opening Balance**, the **Current Balance**, and a **Month-End Forecast**.
   - Manual **Income** and **Expense** **Transactions** with summaries, each booked on a **Financial Account**
     (`/api/v1/finance/transactions`, Cockpit route `/finance/transactions`). They are stored as **Ledger Entries**.
 - **Modelled, not yet exposed:** **Category** hierarchy, **Transfers**, **Balance Snapshots**, **Budgets**, and
@@ -68,8 +68,22 @@ _Avoid_: Money type
 The calendar date when the money movement occurred.
 _Avoid_: Entry date, created date
 
+**Opening Balance**:
+The signed balance of a **Financial Account** at the start of its opening date, entered by the user. Debts are negative
+for every account type. Stored on the account itself.
+_Avoid_: Initial amount, start amount
+
+**Current Balance**:
+The **Opening Balance** plus **Income** minus **Expenses** dated from the opening date through today. Earlier
+**Transactions** are already part of the **Opening Balance**. Unknown without an **Opening Balance** and before its date.
+
+**Month-End Forecast**:
+The balance on the last day of the current month, including **Transactions** already recorded for the days after today.
+It only exists if there are such **Transactions**. **Recurring Plans** are not included.
+
 **Balance Snapshot**:
-The known balance of a **Financial Account** on a given date, used to anchor and verify computed balances.
+The known balance of a **Financial Account** on a given date, reserved for verifying computed balances. It is not the
+**Opening Balance**.
 
 **Budget**:
 A monthly plan with **Budget Allocations**: a planned amount per **Category**.
@@ -88,6 +102,7 @@ An expected income, expense, or transfer on a weekly, monthly, or yearly schedul
 - New entries can only be booked on `active` **Financial Accounts**; existing entries keep their account when it is
   archived
 - The primary **Currency** of a **Financial Account** can't change once entries reference it
+- A **Financial Account** has at most one **Opening Balance**, in its primary **Currency**
 - A **Transfer** references a source and a destination **Financial Account**
 - An **Expense Reversal** can reference the **Expense** it reverses
 - A **Budget** covers one month and **Currency** and has at most one **Budget Allocation** per **Category**
@@ -102,6 +117,10 @@ An expected income, expense, or transfer on a weekly, monthly, or yearly schedul
 >
 > **Dev:** "A refund arrives for last month's purchase. Is that **Income**?"
 > **Domain expert:** "No, it is an **Expense Reversal** that references the original **Expense**."
+
+> **Dev:** "The account was opened with 1,000 on December 28. An expense from last week is entered later. Does it lower
+> the **Current Balance**?"
+> **Domain expert:** "No. The bank had already deducted it when the **Opening Balance** was read."
 
 ## Planned extensions
 

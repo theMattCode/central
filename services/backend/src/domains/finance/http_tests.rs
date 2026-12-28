@@ -1,14 +1,16 @@
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use reqwest::StatusCode;
 
 use crate::domains::finance::accounts::{
     FinancialAccount, FinancialAccountDraft, FinancialAccountStatus, FinancialAccountStore,
+    FinancialAccountWithBalance, OpeningBalance,
 };
+use crate::domains::finance::balances::{AccountBalance, BalanceForecast};
 use crate::domains::finance::contracts::FinanceDataStore;
 use crate::domains::finance::model::{
-    format_amount_minor_units, summarize, TransactionDraft, TransactionListResponse,
+    format_amount_minor_units, money, summarize, TransactionDraft, TransactionListResponse,
     TransactionResponse, TransactionsQuery,
 };
 use crate::domains::finance::service::FinanceService;
@@ -27,8 +29,26 @@ struct FakeFinanceStore {
 
 #[async_trait::async_trait]
 impl FinancialAccountStore for FakeFinanceStore {
-    async fn list_financial_accounts(&self) -> Result<Vec<FinancialAccount>, ApiError> {
-        Ok(self.accounts.lock().expect("lock accounts").clone())
+    /// Reports the requested date as the forecast date, so tests can see what the store received.
+    async fn list_financial_accounts(
+        &self,
+        date: NaiveDate,
+    ) -> Result<Vec<FinancialAccountWithBalance>, ApiError> {
+        let accounts = self.accounts.lock().expect("lock accounts").clone();
+
+        Ok(accounts
+            .into_iter()
+            .map(|account| FinancialAccountWithBalance {
+                balance: account.opening_balance.as_ref().map(|_| AccountBalance {
+                    current: money(100),
+                    month_end_forecast: Some(BalanceForecast {
+                        money: money(200),
+                        date,
+                    }),
+                }),
+                account,
+            })
+            .collect())
     }
 
     async fn create_financial_account(
@@ -45,6 +65,7 @@ impl FinancialAccountStore for FakeFinanceStore {
             display_order: i32::try_from(accounts.len()).expect("display order fits i32"),
             status: FinancialAccountStatus::Active,
             archived_at: None,
+            opening_balance: draft.opening_balance.as_ref().map(OpeningBalance::from),
             created_at: now,
             updated_at: now,
         };
@@ -68,6 +89,7 @@ impl FinancialAccountStore for FakeFinanceStore {
         account.name = draft.name.clone();
         account.account_type = draft.account_type.clone();
         account.primary_currency_code = draft.primary_currency_code.clone();
+        account.opening_balance = draft.opening_balance.as_ref().map(OpeningBalance::from);
         account.updated_at = Utc::now();
 
         Ok(account.clone())
@@ -430,7 +452,97 @@ async fn create_financial_account_returns_created_account_and_lists_it() {
         .json()
         .await
         .expect("json payload");
-    assert_eq!(list["accounts"], serde_json::json!([created]));
+    let mut expected = created;
+    expected["balance"] = serde_json::Value::Null;
+    assert_eq!(list["accounts"], serde_json::json!([expected]));
+}
+
+#[tokio::test]
+async fn financial_account_with_opening_balance_is_listed_with_its_balance() {
+    let base_url = spawn_http_server(test_context()).await;
+    let client = reqwest::Client::new();
+    let opening_balance = serde_json::json!({ "amount": "-1234.50", "date": "2026-12-01" });
+
+    let create_response = client
+        .post(format!("{base_url}/api/v1/finance/accounts"))
+        .json(&serde_json::json!({
+            "name": "Loan",
+            "accountType": "loan",
+            "primaryCurrencyCode": "EUR",
+            "openingBalance": opening_balance
+        }))
+        .send()
+        .await
+        .expect("create account");
+
+    assert_eq!(create_response.status(), StatusCode::CREATED);
+    let created: serde_json::Value = create_response.json().await.expect("json payload");
+    assert_eq!(created["openingBalance"], opening_balance);
+
+    let list: serde_json::Value = client
+        .get(format!(
+            "{base_url}/api/v1/finance/accounts?date=2026-12-28"
+        ))
+        .send()
+        .await
+        .expect("list accounts")
+        .json()
+        .await
+        .expect("json payload");
+    assert_eq!(list["accounts"][0]["openingBalance"], opening_balance);
+    assert_eq!(
+        list["accounts"][0]["balance"],
+        serde_json::json!({
+            "current": { "amount": "1.00", "currencyCode": "EUR" },
+            "monthEndForecast": { "amount": "2.00", "currencyCode": "EUR", "date": "2026-12-28" }
+        })
+    );
+}
+
+#[tokio::test]
+async fn update_financial_account_with_null_removes_the_opening_balance() {
+    let base_url = spawn_http_server(test_context()).await;
+    let client = reqwest::Client::new();
+    let mut body = serde_json::json!({
+        "name": "Girokonto",
+        "accountType": "bank",
+        "primaryCurrencyCode": "EUR",
+        "openingBalance": { "amount": "1.00", "date": "2026-12-01" }
+    });
+    let created: serde_json::Value = client
+        .post(format!("{base_url}/api/v1/finance/accounts"))
+        .json(&body)
+        .send()
+        .await
+        .expect("create account")
+        .json()
+        .await
+        .expect("json payload");
+    assert_eq!(created["openingBalance"]["amount"], "1.00");
+    let id = created["id"].as_str().expect("account id");
+
+    body["openingBalance"] = serde_json::Value::Null;
+    let response = client
+        .put(format!("{base_url}/api/v1/finance/accounts/{id}"))
+        .json(&body)
+        .send()
+        .await
+        .expect("update account");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let updated: serde_json::Value = response.json().await.expect("json payload");
+    assert_eq!(updated["openingBalance"], serde_json::Value::Null);
+}
+
+#[tokio::test]
+async fn list_financial_accounts_with_malformed_date_returns_bad_request() {
+    let base_url = spawn_http_server(test_context()).await;
+
+    let response = reqwest::get(format!("{base_url}/api/v1/finance/accounts?date=today"))
+        .await
+        .expect("list accounts");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -438,11 +550,26 @@ async fn create_financial_account_with_invalid_input_returns_bad_request() {
     let base_url = spawn_http_server(test_context()).await;
     let client = reqwest::Client::new();
 
-    for body in [
+    let bodies = [
         serde_json::json!({ "name": "", "accountType": "cash", "primaryCurrencyCode": "EUR" }),
         serde_json::json!({ "name": "Wallet", "accountType": "savings", "primaryCurrencyCode": "EUR" }),
         serde_json::json!({ "name": "Wallet", "accountType": "cash", "primaryCurrencyCode": "eur" }),
-    ] {
+        serde_json::json!({
+            "name": "Wallet", "accountType": "cash", "primaryCurrencyCode": "EUR",
+            "openingBalance": { "amount": "1,50", "date": "2026-12-28" }
+        }),
+        serde_json::json!({
+            "name": "Wallet", "accountType": "cash", "primaryCurrencyCode": "EUR",
+            "openingBalance": { "amount": "1.50" }
+        }),
+    ];
+    for (body, field) in bodies.into_iter().zip([
+        "name",
+        "accountType",
+        "primaryCurrencyCode",
+        "openingBalance.amount",
+        "openingBalance.date",
+    ]) {
         let response = client
             .post(format!("{base_url}/api/v1/finance/accounts"))
             .json(&body)
@@ -453,7 +580,19 @@ async fn create_financial_account_with_invalid_input_returns_bad_request() {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
         let payload: serde_json::Value = response.json().await.expect("json payload");
         assert_eq!(payload["error"]["code"], "bad_request", "{body}");
+        let message = payload["error"]["message"].as_str().expect("message");
+        assert!(message.contains(field), "{body} gave {message}");
     }
+
+    let list: serde_json::Value = client
+        .get(format!("{base_url}/api/v1/finance/accounts"))
+        .send()
+        .await
+        .expect("list accounts")
+        .json()
+        .await
+        .expect("json payload");
+    assert_eq!(list, serde_json::json!({ "accounts": [] }));
 }
 
 async fn create_test_account(client: &reqwest::Client, base_url: &str) -> serde_json::Value {

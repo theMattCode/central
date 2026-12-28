@@ -63,6 +63,18 @@ fn date_range_query_rejects_invalid_format() {
 }
 
 #[test]
+fn date_range_query_rejects_abbreviated_dates() {
+    let error = TransactionsQueryInput {
+        from: Some("26-5-1".to_string()),
+        to: Some("2026-05-31".to_string()),
+    }
+    .into_transactions_query()
+    .expect_err("abbreviated date rejected");
+
+    assert_eq!(error.code(), "bad_request");
+}
+
+#[test]
 fn transaction_input_parses_amount_to_minor_units() {
     let draft = TransactionInput {
         direction: Some(TransactionDirection::Expense),
@@ -82,20 +94,35 @@ fn transaction_input_parses_amount_to_minor_units() {
 }
 
 #[test]
-fn transaction_input_rejects_float_like_precision() {
-    let error = TransactionInput {
-        direction: Some(TransactionDirection::Expense),
-        transaction_date: Some(NaiveDate::from_ymd_opt(2026, 5, 5).unwrap()),
-        amount: Some("12.345".to_string()),
-        description: Some("Groceries".to_string()),
-        category: None,
-        note: None,
-        financial_account_id: Some("0193-account".to_string()),
-    }
-    .into_draft()
-    .expect_err("amount precision rejected");
+fn transaction_input_rejects_invalid_amounts() {
+    for amount in [
+        "0",
+        "0.00",
+        "-5",
+        "+5",
+        "12.345",
+        "1.234.50",
+        "1.234.567",
+        "1000000000",
+    ] {
+        let error = TransactionInput {
+            direction: Some(TransactionDirection::Expense),
+            transaction_date: Some(NaiveDate::from_ymd_opt(2026, 5, 5).unwrap()),
+            amount: Some(amount.to_string()),
+            description: Some("Groceries".to_string()),
+            category: None,
+            note: None,
+            financial_account_id: Some("0193-account".to_string()),
+        }
+        .into_draft()
+        .expect_err(amount);
 
-    assert_eq!(error.code(), "bad_request");
+        assert_eq!(error.code(), "bad_request");
+        assert!(
+            error.to_string().contains("no thousands separators"),
+            "{amount:?} gave {error}"
+        );
+    }
 }
 
 #[test]

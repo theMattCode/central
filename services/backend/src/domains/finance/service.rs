@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
+use chrono::NaiveDate;
+
 use crate::domains::finance::accounts::{
     FinancialAccount, FinancialAccountDraft, FinancialAccountListResponse, FinancialAccountStore,
+    FinancialAccountWithBalanceListResponse,
 };
 use crate::domains::finance::contracts::FinanceDataStore;
 use crate::domains::finance::model::{
@@ -20,10 +23,13 @@ impl FinanceService {
         Self { store, accounts }
     }
 
-    pub async fn list_financial_accounts(&self) -> Result<FinancialAccountListResponse, ApiError> {
-        let accounts = self.accounts.list_financial_accounts().await?;
+    pub async fn list_financial_accounts(
+        &self,
+        date: NaiveDate,
+    ) -> Result<FinancialAccountWithBalanceListResponse, ApiError> {
+        let accounts = self.accounts.list_financial_accounts(date).await?;
 
-        Ok(FinancialAccountListResponse { accounts })
+        Ok(FinancialAccountWithBalanceListResponse { accounts })
     }
 
     pub async fn create_financial_account(

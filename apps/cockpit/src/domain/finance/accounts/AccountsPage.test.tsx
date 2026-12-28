@@ -1,9 +1,9 @@
 /* @vitest-environment jsdom */
 import type { ParentProps } from 'solid-js';
-import { render, screen, waitFor, within } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
+import type { FinancialAccountWithBalance } from '@/domain/finance/accounts/model.ts';
 import { AccountsPage } from '@/domain/finance/accounts/AccountsPage.tsx';
 import type { FinanceClient } from '@/domain/finance/financeClient.ts';
 import { FinanceClientProvider } from '@/domain/finance/FinanceClientContext.tsx';
@@ -53,7 +53,9 @@ vi.hoisted(() => {
     ({ finished: Promise.resolve(), cancel() {}, finish() {}, addEventListener() {} }) as unknown as Animation;
 });
 
-function createAccount(partial: Partial<FinancialAccount> & Pick<FinancialAccount, 'id' | 'name'>): FinancialAccount {
+function createAccount(
+  partial: Partial<FinancialAccountWithBalance> & Pick<FinancialAccountWithBalance, 'id' | 'name'>,
+): FinancialAccountWithBalance {
   return {
     id: partial.id,
     name: partial.name,
@@ -62,6 +64,8 @@ function createAccount(partial: Partial<FinancialAccount> & Pick<FinancialAccoun
     displayOrder: partial.displayOrder ?? 0,
     status: partial.status ?? 'active',
     archivedAt: partial.archivedAt ?? null,
+    openingBalance: partial.openingBalance ?? null,
+    balance: partial.balance ?? null,
     createdAt: partial.createdAt ?? '2026-10-17T10:00:00Z',
     updatedAt: partial.updatedAt ?? '2026-10-17T10:00:00Z',
   };
@@ -78,7 +82,7 @@ describe('AccountsPage', () => {
 
   const financeClientMock: FinanceClient = {
     getTransactions: () => Promise.reject(new Error('not used by accounts')),
-    getAccounts: (options) => getAccountsMock(options),
+    getAccounts: (date, options) => getAccountsMock(date, options),
     createAccount: (input) => createAccountMock(input),
     updateAccount: (id, input) => updateAccountMock(id, input),
     archiveAccount: (id) => archiveAccountMock(id),
@@ -102,6 +106,8 @@ describe('AccountsPage', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
   });
 
   it('shows the accounts again once a request succeeds after a failed one', async () => {
@@ -159,7 +165,7 @@ describe('AccountsPage', () => {
 
     const list = await screen.findByRole('list', { name: 'Accounts' });
     const items = within(list).getAllByRole('listitem');
-    expect(items.map((item) => item.textContent)).toEqual(['GirokontoBankEUR', 'DepotInvestmentUSD']);
+    expect(items.map((item) => item.textContent)).toEqual(['GirokontoBank · EUR–', 'DepotInvestment · USD–']);
   });
 
   it('shows an empty state when there are no accounts', async () => {
@@ -189,6 +195,7 @@ describe('AccountsPage', () => {
       name: 'Depot',
       accountType: 'investment',
       primaryCurrencyCode: 'EUR',
+      openingBalance: null,
     });
     const list = await screen.findByRole('list', { name: 'Accounts' });
     expect(within(list).getByText('Depot')).toBeDefined();
@@ -241,6 +248,7 @@ describe('AccountsPage', () => {
       name: 'Main account',
       accountType: 'bank',
       primaryCurrencyCode: 'CHF',
+      openingBalance: null,
     });
     const list = await screen.findByRole('list', { name: 'Accounts' });
     expect(await within(list).findByText('Main account')).toBeDefined();
@@ -294,7 +302,7 @@ describe('AccountsPage', () => {
       within(active)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['GirokontoBankEUR']);
+    ).toEqual(['GirokontoBank · EUR–']);
     const toggle = screen.getByRole('button', { name: 'Archived (1)' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('list', { name: 'Archived accounts' })).toBeNull();
@@ -306,7 +314,7 @@ describe('AccountsPage', () => {
       within(archived)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['Old walletCashEUR']);
+    ).toEqual(['Old walletCash · EUR–']);
     expect(within(archived).queryByRole('button', { name: 'Edit Old wallet' })).toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
@@ -367,7 +375,7 @@ describe('AccountsPage', () => {
 
   it('creates an account only once when the form is submitted twice', async () => {
     const created = createAccount({ id: 'giro', name: 'Girokonto' });
-    let resolveCreate: (account: FinancialAccount) => void = () => {};
+    let resolveCreate: (account: FinancialAccountWithBalance) => void = () => {};
     createAccountMock.mockReturnValue(new Promise((resolve) => (resolveCreate = resolve)));
     getAccountsMock.mockResolvedValueOnce([]).mockResolvedValue([created]);
     render(() => <AccountsPage />, { wrapper: TestWrapper });
@@ -416,6 +424,196 @@ describe('AccountsPage', () => {
 
     expect(restoreAccountMock).toHaveBeenCalledTimes(1);
     expect(restore.disabled).toBe(true);
+  });
+
+  describe('opening balance', () => {
+    // The local day in Berlin is already the 28th while it is still the 27th in UTC.
+    beforeEach(() => {
+      vi.stubEnv('TZ', 'Europe/Berlin');
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T23:30:00Z') });
+    });
+
+    it('creates an account with an opening balance on the local date', async () => {
+      createAccountMock.mockResolvedValue(createAccount({ id: 'loan', name: 'Loan' }));
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+
+      await user.type(screen.getByLabelText('Name'), 'Loan');
+      await user.type(screen.getByLabelText('Opening balance'), '-1234,50');
+      expect(screen.getByLabelText<HTMLInputElement>('Opening date').value).toBe('2026-12-28');
+      await user.click(screen.getByRole('button', { name: 'Add account' }));
+
+      expect(createAccountMock).toHaveBeenCalledWith({
+        name: 'Loan',
+        accountType: 'bank',
+        primaryCurrencyCode: 'EUR',
+        openingBalance: { amount: '-1234.50', date: '2026-12-28' },
+      });
+      await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Opening balance').value).toBe(''));
+    });
+
+    it('keeps the input and shows the backend error for an invalid amount', async () => {
+      createAccountMock.mockRejectedValue(new Error('Field openingBalance.amount must be between'));
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+
+      await user.type(screen.getByLabelText('Name'), 'Giro');
+      await user.type(screen.getByLabelText('Opening balance'), 'abc');
+      fireEvent.input(screen.getByLabelText('Opening date'), { target: { value: '2026-12-01' } });
+      await user.click(screen.getByRole('button', { name: 'Add account' }));
+
+      expect((await screen.findByRole('alert')).textContent).toContain('openingBalance.amount');
+      expect(screen.getByLabelText<HTMLInputElement>('Opening balance').value).toBe('abc');
+      expect(screen.getByLabelText<HTMLInputElement>('Opening date').value).toBe('2026-12-01');
+    });
+
+    it('requires a date only together with an amount', async () => {
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+      const date = screen.getByLabelText<HTMLInputElement>('Opening date');
+      fireEvent.input(date, { target: { value: '' } });
+      expect(date.required).toBe(false);
+
+      await user.type(screen.getByLabelText('Opening balance'), '1');
+
+      expect(date.value).toBe('');
+      expect(date.required).toBe(true);
+    });
+
+    it('saves the shown date past midnight and then uses the new day', async () => {
+      createAccountMock.mockResolvedValue(createAccount({ id: 'giro', name: 'Girokonto' }));
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+      await user.type(screen.getByLabelText('Name'), 'Girokonto');
+      await user.type(screen.getByLabelText('Opening balance'), '1');
+
+      vi.setSystemTime(new Date('2026-12-28T23:30:00Z'));
+      const shownDate = screen.getByLabelText<HTMLInputElement>('Opening date').value;
+      await user.click(screen.getByRole('button', { name: 'Add account' }));
+
+      expect(shownDate).toBe('2026-12-28');
+      expect(createAccountMock.mock.calls[0][0].openingBalance?.date).toBe(shownDate);
+      await waitFor(() => expect(getAccountsMock).toHaveBeenLastCalledWith('2026-12-29', undefined));
+      await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Opening date').value).toBe('2026-12-29'));
+    });
+
+    it('suggests the day on which an editor is opened', async () => {
+      getAccountsMock.mockResolvedValue([createAccount({ id: 'giro', name: 'Girokonto' })]);
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+      const edit = await screen.findByRole('button', { name: 'Edit Girokonto' });
+
+      vi.setSystemTime(new Date('2026-12-30T12:00:00Z'));
+      await user.click(edit);
+
+      const editor = within(screen.getByRole('form', { name: 'Edit Girokonto' }));
+      expect(editor.getByLabelText<HTMLInputElement>('Opening date').value).toBe('2026-12-30');
+    });
+
+    it('changes and shows a stored opening balance', async () => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
+      const giro = createAccount({
+        id: 'giro',
+        name: 'Girokonto',
+        openingBalance: { amount: '100.00', date: '2026-12-01' },
+        balance: { current: { amount: '100.00', currencyCode: 'EUR' }, monthEndForecast: null },
+      });
+      const changed = createAccount({
+        ...giro,
+        balance: { current: { amount: '250.00', currencyCode: 'EUR' }, monthEndForecast: null },
+      });
+      updateAccountMock.mockResolvedValue(changed);
+      getAccountsMock.mockResolvedValueOnce([giro]).mockResolvedValue([changed]);
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+
+      await user.click(await screen.findByRole('button', { name: 'Edit Girokonto' }));
+      const editor = within(screen.getByRole('form', { name: 'Edit Girokonto' }));
+      const amount = editor.getByLabelText<HTMLInputElement>('Opening balance');
+      expect(amount.value).toBe('100.00');
+      expect(editor.getByLabelText<HTMLInputElement>('Opening date').value).toBe('2026-12-01');
+      await user.clear(amount);
+      await user.type(amount, '250');
+      await user.click(editor.getByRole('button', { name: 'Save account' }));
+
+      expect(updateAccountMock).toHaveBeenCalledWith('giro', {
+        name: 'Girokonto',
+        accountType: 'bank',
+        primaryCurrencyCode: 'EUR',
+        openingBalance: { amount: '250', date: '2026-12-01' },
+      });
+      expect(await screen.findByText('250,00 €')).toBeDefined();
+    });
+
+    it('removes the opening balance when its amount is cleared', async () => {
+      const giro = createAccount({
+        id: 'giro',
+        name: 'Girokonto',
+        openingBalance: { amount: '100.00', date: '2026-12-01' },
+      });
+      updateAccountMock.mockResolvedValue(giro);
+      getAccountsMock.mockResolvedValue([giro]);
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+
+      await user.click(await screen.findByRole('button', { name: 'Edit Girokonto' }));
+      const editor = within(screen.getByRole('form', { name: 'Edit Girokonto' }));
+      await user.clear(editor.getByLabelText('Opening balance'));
+      await user.click(editor.getByRole('button', { name: 'Save account' }));
+
+      expect(updateAccountMock).toHaveBeenCalledWith('giro', expect.objectContaining({ openingBalance: null }));
+    });
+
+    it('suggests today for an existing account without an opening balance', async () => {
+      getAccountsMock.mockResolvedValue([createAccount({ id: 'giro', name: 'Girokonto' })]);
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+
+      await user.click(await screen.findByRole('button', { name: 'Edit Girokonto' }));
+
+      const editor = within(screen.getByRole('form', { name: 'Edit Girokonto' }));
+      expect(editor.getByLabelText<HTMLInputElement>('Opening balance').value).toBe('');
+      expect(editor.getByLabelText<HTMLInputElement>('Opening date').value).toBe('2026-12-28');
+    });
+
+    it('requests the balances for the local date', async () => {
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+
+      await screen.findByText('No accounts yet.');
+
+      expect(getAccountsMock.mock.calls.map(([date]) => date)).toEqual(['2026-12-28']);
+    });
+
+    it.each([
+      ['de-DE', ['1.000,00 €31.12.2026: -800,00 €', '10,00 $', '5,00 €']],
+      ['en-US', ['€1,000.00Dec 31, 2026: -€800.00', '$10.00', '€5.00']],
+    ])('shows balances with a forecast only if there is one in %s', async (locale, [giro, dollars, old]) => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue(locale);
+      const money = (amount: string, currencyCode = 'EUR') => ({ amount, currencyCode });
+      getAccountsMock.mockResolvedValue([
+        createAccount({
+          id: 'giro',
+          name: 'Giro',
+          balance: { current: money('1000.00'), monthEndForecast: { ...money('-800.00'), date: '2026-12-31' } },
+        }),
+        createAccount({
+          id: 'usd',
+          name: 'Dollars',
+          primaryCurrencyCode: 'USD',
+          balance: { current: money('10.00', 'USD'), monthEndForecast: null },
+        }),
+        createAccount({ id: 'new', name: 'New' }),
+        createAccount({
+          id: 'old',
+          name: 'Old',
+          status: 'archived',
+          balance: { current: money('5.00'), monthEndForecast: null },
+        }),
+      ]);
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+
+      const texts = (name: string) =>
+        within(screen.getByRole('list', { name }))
+          .getAllByRole('listitem')
+          .map((item) => item.textContent?.replaceAll('\u00a0', ' '));
+      await screen.findByRole('list', { name: 'Accounts' });
+      expect(texts('Accounts')).toEqual([`GiroBank · EUR${giro}`, `DollarsBank · USD${dollars}`, 'NewBank · EUR–']);
+
+      await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
+      expect(texts('Archived accounts')).toEqual([`OldBank · EUR${old}`]);
+    });
   });
 
   describe('reordering', () => {
@@ -467,7 +665,7 @@ describe('AccountsPage', () => {
       await user.keyboard(' ');
 
       await waitFor(() => expect(reorderAccountsMock).toHaveBeenCalledWith(['b', 'a', 'c']));
-      expect(activeNames()).toEqual(['BBankEUR', 'ABankEUR', 'CBankEUR']);
+      expect(activeNames()).toEqual(['BBank · EUR–', 'ABank · EUR–', 'CBank · EUR–']);
     });
 
     it('snaps back and shows the error when saving the order fails', async () => {
@@ -487,7 +685,7 @@ describe('AccountsPage', () => {
         'textContent',
         'Field accountIds must contain every active financial account exactly once',
       );
-      expect(activeNames()).toEqual(['ABankEUR', 'BBankEUR', 'CBankEUR']);
+      expect(activeNames()).toEqual(['ABank · EUR–', 'BBank · EUR–', 'CBank · EUR–']);
     });
 
     it('does not offer reordering for archived accounts', async () => {

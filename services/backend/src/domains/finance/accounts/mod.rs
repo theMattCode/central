@@ -1,7 +1,10 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::domains::finance::model::clean_required_text;
+use crate::domains::finance::balances::AccountBalance;
+use crate::domains::finance::model::{
+    clean_required_text, format_amount_minor_units, parse_iso_date, parse_signed_minor_units,
+};
 use crate::error::ApiError;
 
 #[cfg(test)]
@@ -80,14 +83,66 @@ pub struct FinancialAccount {
     pub display_order: i32,
     pub status: FinancialAccountStatus,
     pub archived_at: Option<DateTime<Utc>>,
+    pub opening_balance: Option<OpeningBalance>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Balance of an account at the start of `date`, in the account's currency. Debts are negative.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OpeningBalance {
+    pub amount: String,
+    pub date: NaiveDate,
+}
+
+impl From<&OpeningBalanceDraft> for OpeningBalance {
+    fn from(draft: &OpeningBalanceDraft) -> Self {
+        Self {
+            amount: format_amount_minor_units(draft.amount_minor_units),
+            date: draft.date,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FinancialAccountWithBalance {
+    #[serde(flatten)]
+    pub account: FinancialAccount,
+    /// Missing without an opening balance and before its date.
+    pub balance: Option<AccountBalance>,
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FinancialAccountWithBalanceListResponse {
+    pub accounts: Vec<FinancialAccountWithBalance>,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FinancialAccountListResponse {
     pub accounts: Vec<FinancialAccount>,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+pub struct FinancialAccountsQueryInput {
+    pub date: Option<String>,
+}
+
+impl FinancialAccountsQueryInput {
+    /// The date the balances are computed for; the current UTC date if there is none.
+    pub fn into_date(self) -> Result<NaiveDate, ApiError> {
+        match self.date {
+            Some(date) => parse_iso_date(&date).ok_or_else(|| {
+                ApiError::BadRequest(
+                    "Query parameter date must be formatted as YYYY-MM-DD".to_string(),
+                )
+            }),
+            None => Ok(Utc::now().date_naive()),
+        }
+    }
 }
 
 /// Raw request body. Fields are optional strings so that every validation error becomes a
@@ -98,6 +153,39 @@ pub struct FinancialAccountInput {
     pub name: Option<String>,
     pub account_type: Option<String>,
     pub primary_currency_code: Option<String>,
+    pub opening_balance: Option<OpeningBalanceInput>,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct OpeningBalanceInput {
+    pub amount: Option<String>,
+    pub date: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpeningBalanceDraft {
+    pub amount_minor_units: i64,
+    pub date: NaiveDate,
+}
+
+impl OpeningBalanceInput {
+    fn into_draft(self) -> Result<OpeningBalanceDraft, ApiError> {
+        const AMOUNT_FIELD: &str = "openingBalance.amount";
+        const DATE_FIELD: &str = "openingBalance.date";
+
+        let amount = clean_required_text(self.amount, AMOUNT_FIELD)?;
+        let date = clean_required_text(self.date, DATE_FIELD)?;
+
+        Ok(OpeningBalanceDraft {
+            amount_minor_units: parse_signed_minor_units(&amount, AMOUNT_FIELD)?,
+            date: parse_iso_date(&date).ok_or_else(|| {
+                ApiError::BadRequest(format!(
+                    "Field {DATE_FIELD} must be formatted as YYYY-MM-DD"
+                ))
+            })?,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +193,7 @@ pub struct FinancialAccountDraft {
     pub name: String,
     pub account_type: FinancialAccountType,
     pub primary_currency_code: String,
+    pub opening_balance: Option<OpeningBalanceDraft>,
 }
 
 impl FinancialAccountInput {
@@ -117,11 +206,16 @@ impl FinancialAccountInput {
         }
         let account_type = clean_required_text(self.account_type, "accountType")?;
         let primary_currency_code = parse_currency_code(self.primary_currency_code)?;
+        let opening_balance = self
+            .opening_balance
+            .map(OpeningBalanceInput::into_draft)
+            .transpose()?;
 
         Ok(FinancialAccountDraft {
             name,
             account_type: FinancialAccountType::try_from(account_type.as_str())?,
             primary_currency_code,
+            opening_balance,
         })
     }
 }
@@ -162,7 +256,11 @@ fn parse_currency_code(input: Option<String>) -> Result<String, ApiError> {
 
 #[async_trait::async_trait]
 pub trait FinancialAccountStore: Send + Sync {
-    async fn list_financial_accounts(&self) -> Result<Vec<FinancialAccount>, ApiError>;
+    /// Lists all accounts with their balance on `date`.
+    async fn list_financial_accounts(
+        &self,
+        date: NaiveDate,
+    ) -> Result<Vec<FinancialAccountWithBalance>, ApiError>;
 
     async fn create_financial_account(
         &self,

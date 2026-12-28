@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
+import type { FinancialAccountWithBalance } from '@/domain/finance/accounts/model.ts';
 import { AccountsPage } from '@/domain/finance/accounts/AccountsPage.tsx';
 import type { FinanceClient, TransactionsResponse } from '@/domain/finance/financeClient.ts';
 import { FinanceClientProvider } from '@/domain/finance/FinanceClientContext.tsx';
@@ -35,7 +35,7 @@ describe('finance pages on the server', () => {
   });
 
   it('renders the transactions error while the accounts are pending', async () => {
-    let resolveAccounts: (accounts: FinancialAccount[]) => void = () => {};
+    let resolveAccounts: (accounts: FinancialAccountWithBalance[]) => void = () => {};
     getTransactions.mockRejectedValue(new Error('transactions failed'));
     getAccounts.mockReturnValue(new Promise((resolve) => (resolveAccounts = resolve)));
 

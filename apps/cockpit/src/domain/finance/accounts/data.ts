@@ -1,11 +1,21 @@
-import { action, affects, createOptimisticStore, refresh, type Accessor, type Store } from 'solid-js';
-import type { FinancialAccount, FinancialAccountInput } from '@/domain/finance/accounts/model.ts';
+import {
+  action,
+  affects,
+  createMemo,
+  createOptimisticStore,
+  refresh,
+  untrack,
+  type Accessor,
+  type Store,
+} from 'solid-js';
+import type { FinancialAccountInput, FinancialAccountWithBalance } from '@/domain/finance/accounts/model.ts';
 import { useFinanceClient } from '@/domain/finance/FinanceClientContext.tsx';
 import { getLogger } from '@/domain/finance/log.ts';
 import { toAsyncResult, unwrapResult, type AsyncResult } from '@/utils/asyncResult.ts';
+import { getCurrentDate } from '@/utils/datetime/datetime.ts';
 
 export interface AccountsData {
-  accounts: FinancialAccount[];
+  accounts: FinancialAccountWithBalance[];
 }
 
 /**
@@ -25,14 +35,20 @@ export interface AccountsResource {
   update: (id: string, input: FinancialAccountInput) => Promise<void>;
 }
 
-export function useAccounts(): AccountsResource {
+/** Accounts with their balances of the current day in the given time zone. */
+export function useAccounts(timeZone: Accessor<string>): AccountsResource {
   const financeClient = useFinanceClient();
+  const today = createMemo(() => getCurrentDate(timeZone()));
   const [result, setResult] = createOptimisticStore<AsyncResult<AccountsData>>(
-    () =>
-      toAsyncResult(
-        async () => ({ accounts: await financeClient.getAccounts() }),
+    () => {
+      // Requests again only if the time zone changes the day, but a refresh after midnight uses the new day.
+      today();
+      const date = getCurrentDate(untrack(timeZone));
+      return toAsyncResult(
+        async () => ({ accounts: await financeClient.getAccounts(date) }),
         (error) => getLogger().error('accounts-refresh-failed', {}, error),
-      ),
+      );
+    },
     { value: { accounts: [] }, error: undefined },
     { name: 'accounts' },
   );

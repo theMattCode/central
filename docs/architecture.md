@@ -99,6 +99,7 @@ Project names, targets, and commands are listed in [toolchain](./toolchain.md); 
 3. Backend persists manual income and expense transactions in PostgreSQL, each booked on a financial account.
 4. Summaries are computed from transactions filtered by transaction date.
 5. Financial accounts are managed on `/finance/accounts` through the same server-function path.
+6. Backend computes account balances from the opening balance and the transactions for the date the browser sends.
 
 ### Voice
 

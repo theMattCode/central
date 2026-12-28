@@ -8,10 +8,11 @@ import { useAccounts } from '@/domain/finance/accounts/data.ts';
 import { ErrorMessage } from '@/domain/finance/accounts/ErrorMessage.tsx';
 import { createEmptyFinancialAccountInput } from '@/domain/finance/accounts/model.ts';
 import { SortableAccountList } from '@/domain/finance/accounts/SortableAccountList.tsx';
+import { useTimeZone } from '@/utils/datetime/useTimeZone.ts';
 import { toErrorMessage } from '@/utils/errors.ts';
 
 export function AccountsPage() {
-  const accounts = useAccounts();
+  const accounts = useAccounts(useTimeZone());
   const [actionError, setActionError] = createSignal<string | null>(null);
   const [isChangingStatus, setIsChangingStatus] = createSignal(false);
 

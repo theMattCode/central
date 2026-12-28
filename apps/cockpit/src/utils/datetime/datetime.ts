@@ -43,6 +43,11 @@ export function getCurrentMonthRange(timeZone: string): IsoDateRange {
   return { from: `${today.slice(0, 7)}-01`, to: today };
 }
 
+/** Formats a calendar date in the given locale, e.g. `31.12.2026` in German. */
+export function formatDate(date: IsoDate, locale: string): string {
+  return new Date(date).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+}
+
 const FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {
   weekday: 'long',
   day: '2-digit',

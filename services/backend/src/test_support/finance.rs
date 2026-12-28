@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
+use chrono::NaiveDate;
+
 use crate::domains::finance::accounts::{
-    FinancialAccount, FinancialAccountDraft, FinancialAccountStore,
+    FinancialAccount, FinancialAccountDraft, FinancialAccountStore, FinancialAccountWithBalance,
 };
 use crate::domains::finance::contracts::FinanceDataStore;
 use crate::domains::finance::model::{
@@ -60,7 +62,10 @@ impl FinanceDataStore for UnusedFinanceStore {
 
 #[async_trait::async_trait]
 impl FinancialAccountStore for UnusedFinanceStore {
-    async fn list_financial_accounts(&self) -> Result<Vec<FinancialAccount>, ApiError> {
+    async fn list_financial_accounts(
+        &self,
+        _date: NaiveDate,
+    ) -> Result<Vec<FinancialAccountWithBalance>, ApiError> {
         Err(self.unexpected_call())
     }
 
