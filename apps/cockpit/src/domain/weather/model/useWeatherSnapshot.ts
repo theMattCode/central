@@ -4,8 +4,8 @@ import { fetchWeatherData } from '@/domain/weather/model/fetchWeatherData.ts';
 import { getLogger } from '@/domain/weather/log.ts';
 import { toAsyncResult, unwrapResult } from '@/utils/asyncResult.ts';
 
-//const WEATHER_REFRESH_INTERVAL_MS = 3 * 1000;
-const WEATHER_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
+const REFRESH_INTERVAL_MS = 10 * 60 * 1000;
+const REFRESH_CHECK_INTERVAL_MS = 60 * 1000;
 
 export type WeatherSnapshot = {
   /** Throws the error of a failed request. */
@@ -31,17 +31,32 @@ export function useWeatherSnapshot(location: Accessor<WeatherLocation>): Weather
   );
   const data = () => unwrapResult(result());
 
+  let lastRefreshAt = Date.now();
+
   const refreshWeather = action(function* () {
+    lastRefreshAt = Date.now();
     affects(result);
     yield refresh(result);
   });
 
   onSettled(() => {
-    const intervalId = setInterval(() => {
+    // Timers pause while the computer sleeps or the tab is frozen, so compare the clock instead of using one long timer.
+    const refreshIfOutdated = () => {
+      if (Date.now() - lastRefreshAt < REFRESH_INTERVAL_MS) return;
+      lastRefreshAt = Date.now();
       void refresh(result);
-    }, WEATHER_REFRESH_INTERVAL_MS);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshIfOutdated();
+    };
 
-    return () => clearInterval(intervalId);
+    const intervalId = setInterval(refreshIfOutdated, REFRESH_CHECK_INTERVAL_MS);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   });
 
   return {

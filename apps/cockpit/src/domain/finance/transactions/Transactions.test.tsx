@@ -1,11 +1,20 @@
 /* @vitest-environment jsdom */
 
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
 import type { FinanceClient, TransactionsResponse } from '@/domain/finance/financeClient.ts';
 import { FinanceClientProvider } from '@/domain/finance/FinanceClientContext.tsx';
 import { Transactions } from '@/domain/finance/transactions/Transactions.tsx';
+import { createCashTransaction } from '@/domain/finance/transactions/api.ts';
+import type { Transaction } from '@/domain/finance/transactions/model.ts';
+
+vi.mock('@/domain/finance/transactions/api.ts', () => ({
+  createCashTransaction: vi.fn(),
+  deleteCashTransaction: vi.fn(),
+  updateCashTransaction: vi.fn(),
+}));
 
 const EUR = (amount: string) => ({ amount, currencyCode: 'EUR' });
 const RESPONSE: TransactionsResponse = {
@@ -13,6 +22,29 @@ const RESPONSE: TransactionsResponse = {
   to: '2026-05-31',
   summary: { incomeTotal: EUR('100.00'), expenseTotal: EUR('25.00'), netTotal: EUR('75.00') },
   transactions: [],
+};
+const GIRO: FinancialAccount = {
+  id: 'giro',
+  name: 'Girokonto',
+  accountType: 'bank',
+  primaryCurrencyCode: 'EUR',
+  displayOrder: 0,
+  status: 'active',
+  archivedAt: null,
+  createdAt: '2026-05-01T10:00:00Z',
+  updatedAt: '2026-05-01T10:00:00Z',
+};
+const RENT: Transaction = {
+  id: 'rent',
+  direction: 'expense',
+  transactionDate: '2026-05-02',
+  amount: '900.00',
+  currencyCode: 'EUR',
+  description: 'Rent',
+  financialAccountId: 'giro',
+  financialAccountName: 'Girokonto',
+  createdAt: '2026-05-02T10:00:00Z',
+  updatedAt: '2026-05-02T10:00:00Z',
 };
 
 const getTransactions = vi.fn<FinanceClient['getTransactions']>();
@@ -23,7 +55,7 @@ describe('Transactions', () => {
   beforeEach(() => {
     getTransactions.mockReset();
     getAccounts.mockReset();
-    getAccounts.mockResolvedValue([]);
+    getAccounts.mockResolvedValue([GIRO]);
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -58,6 +90,78 @@ describe('Transactions', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Income')).toBeDefined();
+  });
+
+  it('tells that a saved transaction is outside of the shown dates', async () => {
+    getTransactions.mockResolvedValue(RESPONSE);
+    vi.mocked(createCashTransaction).mockResolvedValue(RENT);
+    renderPage();
+    await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+    fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2020-01-15' } });
+
+    await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Saved\. The list does not show 2020-01-15/);
+
+    await userEvent.selectOptions(screen.getByLabelText('Account'), 'Girokonto');
+    await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
+
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  });
+
+  it('keeps the direction when its label is clicked', async () => {
+    getTransactions.mockResolvedValue(RESPONSE);
+    renderPage();
+    const income = await screen.findByRole('radio', { name: 'Einnahme' });
+    await userEvent.click(income);
+
+    await userEvent.click(screen.getByText('Direction'));
+
+    expect(income.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radiogroup', { name: 'Direction' })).toBeDefined();
+    expect(screen.getByRole('radio', { name: 'Ausgabe' })).toBeDefined();
+  });
+
+  describe('while a new transaction is being saved', () => {
+    let finishSaving: () => void;
+
+    beforeEach(async () => {
+      getTransactions.mockResolvedValue({ ...RESPONSE, transactions: [RENT] });
+      vi.mocked(createCashTransaction).mockReturnValue(new Promise((resolve) => (finishSaving = () => resolve(RENT))));
+      renderPage();
+      await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+      await userEvent.type(screen.getByLabelText('Description'), 'Lunch');
+      await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
+    });
+
+    it('locks the fields, then clears them and returns the focus', async () => {
+      const amount = screen.getByLabelText<HTMLInputElement>('Amount');
+      expect(amount.matches(':disabled')).toBe(true);
+      expect(screen.getByLabelText('Account').matches(':disabled')).toBe(true);
+      // Browsers take the focus from a disabled field. jsdom does not, not even with `blur()`, so move it away.
+      const editButton = screen.getAllByRole('button', { name: 'Edit transaction' })[0];
+      editButton.focus();
+      editButton.blur();
+      expect(document.activeElement).toBe(document.body);
+
+      finishSaving();
+
+      await waitFor(() => expect(amount.value).toBe(''));
+      expect(amount.matches(':disabled')).toBe(false);
+      expect(document.activeElement).toBe(amount);
+    });
+
+    it('keeps a transaction that was opened for editing in the meantime', async () => {
+      await userEvent.click(screen.getAllByRole('button', { name: 'Edit transaction' }).at(-1)!);
+
+      finishSaving();
+
+      // The list was requested on load and again after saving; the submit button is unlocked when that is done.
+      await waitFor(() => expect(getTransactions).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(document.querySelector<HTMLButtonElement>('[type=submit]')?.disabled).toBe(false));
+      expect(screen.getByLabelText<HTMLInputElement>('Description').value).toBe('Rent');
+      expect(screen.getByRole('button', { name: 'Cancel edit' })).toBeDefined();
+    });
   });
 });
 

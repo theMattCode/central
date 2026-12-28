@@ -1,7 +1,8 @@
-import { createSignal, createStore, For, Show, untrack } from 'solid-js';
+import { createSignal, createStore, flush, For, Show, untrack } from 'solid-js';
 import type { IconTypes } from 'solid-icons';
 import { MdFillClose as CancelIcon } from 'solid-icons/md';
 import { Button } from '@/components/Button/Button.tsx';
+import { FormFields } from '@/components/FormFields/FormFields.tsx';
 import { Input } from '@/components/Input/Input.tsx';
 import { ErrorMessage } from '@/domain/finance/accounts/ErrorMessage.tsx';
 import {
@@ -10,7 +11,7 @@ import {
   type FinancialAccountInput,
   type FinancialAccountType,
 } from '@/domain/finance/accounts/model.ts';
-import { toErrorMessage } from '@/utils/formatting.ts';
+import { toErrorMessage } from '@/utils/errors.ts';
 
 type Props = {
   /** Accessible name of the form. */
@@ -39,8 +40,11 @@ export function AccountEditor(props: Props) {
     setForm((current) => void Object.assign(current, patch));
 
   const submit = async () => {
+    if (isSubmitting()) return;
     setError(null);
     setIsSubmitting(true);
+    // Without this, Solid holds the writes back until the action started by `onSubmit` is done.
+    flush();
 
     try {
       await props.onSubmit({
@@ -67,7 +71,7 @@ export function AccountEditor(props: Props) {
         void submit();
       }}
     >
-      <div class="w-full grid grid-cols-1 sm:grid-cols-[2fr_1fr_6rem] gap-4">
+      <FormFields class="w-full grid grid-cols-1 sm:grid-cols-[2fr_1fr_6rem] gap-4" disabled={isSubmitting()}>
         <label class="flex flex-col gap-1 text-sm text-(--color-txt-sec)">
           Name
           <Input required value={form.name} onInput={(event) => updateForm({ name: event.currentTarget.value })} />
@@ -97,7 +101,7 @@ export function AccountEditor(props: Props) {
             onInput={(event) => updateForm({ primaryCurrencyCode: event.currentTarget.value.toUpperCase() })}
           />
         </label>
-      </div>
+      </FormFields>
       <div class="flex gap-4 justify-end">
         <Show when={props.onCancel}>
           <Button

@@ -1,4 +1,5 @@
 import { createMemo, For, Show } from 'solid-js';
+import { Link } from '@tanstack/solid-router';
 import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
 
 type Props = {
@@ -52,9 +53,9 @@ export function AccountPicker(props: Props) {
         fallback={
           <p class="flex flex-col gap-1 text-sm text-(--color-txt-sec)">
             No {props.currencyCode} account yet.
-            <a href="/finance/accounts" class="text-(--color-pri) underline">
+            <Link to="/finance/accounts" class="text-(--color-pri) underline">
               Create an account
-            </a>
+            </Link>
           </p>
         }
       >

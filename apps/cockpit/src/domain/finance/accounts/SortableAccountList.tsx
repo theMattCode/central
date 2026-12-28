@@ -18,6 +18,8 @@ import { type FinancialAccount, type FinancialAccountInput, moveAccountId } from
 type Props = {
   accounts: FinancialAccount[];
   emptyMessage: string;
+  /** Disables the buttons that archive or restore an account. */
+  isChangingStatus: boolean;
   onUpdate: (id: string, input: FinancialAccountInput) => Promise<void>;
   onArchive: (account: FinancialAccount) => void;
   onReorder: (accountIds: string[]) => void;
@@ -67,6 +69,7 @@ export function SortableAccountList(props: Props) {
                         aria-label={`Archive ${account.name}`}
                         title="Archive"
                         icon={ArchiveIcon}
+                        disabled={props.isChangingStatus}
                         onClick={() => props.onArchive(account)}
                       />
                     </>

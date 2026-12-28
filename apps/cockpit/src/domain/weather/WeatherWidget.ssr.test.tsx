@@ -25,6 +25,7 @@ const WORKING_WEATHER: WeatherData = {
     pressure: 1013,
     cloudCover: 25,
   },
+  fetchedAt: '2026-12-28T12:05:26.468Z',
 };
 
 describe('WeatherWidget on the server', () => {

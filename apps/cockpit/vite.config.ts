@@ -70,9 +70,6 @@ const config = defineConfig(({ mode }) => ({
   },
   server: {
     allowedHosts: ['localhost', '127.0.0.1', '.smelt-toad.ts.net'],
-    hmr: {
-      clientPort: 3000,
-    },
   },
 }));
 

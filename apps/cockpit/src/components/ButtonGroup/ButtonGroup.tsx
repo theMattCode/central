@@ -12,6 +12,8 @@ export type Option = {
 };
 
 type Props = {
+  /** Id of the element that names the group. Do not wrap the group in a `label`: clicking it selects the first option. */
+  'aria-labelledby'?: string;
   defaultValue: Option;
   value?: Option;
   options: Option[];
@@ -30,7 +32,7 @@ export function ButtonGroup(props: Props) {
   };
 
   return (
-    <div class="w-full flex flex-row items-stretch" role="radiogroup">
+    <div class="w-full flex flex-row items-stretch" role="radiogroup" aria-labelledby={props['aria-labelledby']}>
       <For each={props.options}>
         {(option) => {
           const isSelected = () => option.id === selected().id;

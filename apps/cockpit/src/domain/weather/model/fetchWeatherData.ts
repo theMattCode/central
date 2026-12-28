@@ -21,6 +21,9 @@ type WeatherServiceSnapshot = {
     pressure: number;
     cloudCover: number;
   };
+  meta: {
+    fetchedAt: string;
+  };
 };
 
 type WeatherServiceError = {
@@ -75,6 +78,7 @@ function toWeatherData(location: WeatherLocation, snapshot: WeatherServiceSnapsh
       pressure: snapshot.current.pressure,
       cloudCover: snapshot.current.cloudCover,
     },
+    fetchedAt: snapshot.meta.fetchedAt,
   };
 }
 

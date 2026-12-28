@@ -69,7 +69,6 @@ describe('Navigation', () => {
 
     expect(linkLabels).toEqual([
       { href: '/', label: 'Overview' },
-      { href: '/jarvis', label: 'Jarvis' },
       { href: '/finance/transactions', label: 'Transactions' },
       { href: '/finance/accounts', label: 'Accounts' },
     ]);
@@ -78,40 +77,40 @@ describe('Navigation', () => {
   it('navigates client-side without reloading the document', async () => {
     const router = await renderNavigation();
 
-    const [jarvisLink] = screen.getAllByRole('link', { name: 'Jarvis' });
+    const [accountsLink] = screen.getAllByRole('link', { name: 'Accounts' });
     const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
-    jarvisLink.dispatchEvent(click);
+    accountsLink.dispatchEvent(click);
 
     expect(click.defaultPrevented).toBe(true);
-    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/jarvis'));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/finance/accounts'));
   });
 
   it('applies the item styling to router links', async () => {
     await renderNavigation();
 
-    const [jarvisLink] = screen.getAllByRole('link', { name: 'Jarvis' });
+    const [accountsLink] = screen.getAllByRole('link', { name: 'Accounts' });
 
-    expect(jarvisLink.classList).toContain('gap-2');
-    expect(jarvisLink.classList).toContain('glass-item');
+    expect(accountsLink.classList).toContain('gap-2');
+    expect(accountsLink.classList).toContain('glass-item');
   });
 
   it('marks only the link of the current route as active', async () => {
     await renderNavigation();
 
     const [overviewLink] = screen.getAllByRole('link', { name: 'Overview' });
-    const [jarvisLink] = screen.getAllByRole('link', { name: 'Jarvis' });
+    const [accountsLink] = screen.getAllByRole('link', { name: 'Accounts' });
 
     expect(overviewLink.getAttribute('aria-current')).toBe('page');
-    expect(jarvisLink.getAttribute('aria-current')).toBeNull();
+    expect(accountsLink.getAttribute('aria-current')).toBeNull();
   });
 
   it('does not keep the overview link active on other routes', async () => {
-    await renderNavigation('/jarvis');
+    await renderNavigation('/finance/accounts');
 
     const [overviewLink] = screen.getAllByRole('link', { name: 'Overview' });
-    const [jarvisLink] = screen.getAllByRole('link', { name: 'Jarvis' });
+    const [accountsLink] = screen.getAllByRole('link', { name: 'Accounts' });
 
     expect(overviewLink.getAttribute('aria-current')).toBeNull();
-    expect(jarvisLink.getAttribute('aria-current')).toBe('page');
+    expect(accountsLink.getAttribute('aria-current')).toBe('page');
   });
 });

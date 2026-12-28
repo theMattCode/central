@@ -1,5 +1,3 @@
-import { getCurrentLocalDate } from '@/utils/datetime.ts';
-
 export type TransactionDirection = 'income' | 'expense';
 
 /** The transaction flow books in EUR only; only EUR accounts can be picked. */
@@ -51,7 +49,7 @@ export type TransactionFormState = {
   financialAccountId: string;
 };
 
-export function createEmptyTransactionFormState(transactionDate = getCurrentLocalDate()): TransactionFormState {
+export function createEmptyTransactionFormState(transactionDate: string): TransactionFormState {
   return {
     direction: 'expense',
     transactionDate,
@@ -63,6 +61,14 @@ export function createEmptyTransactionFormState(transactionDate = getCurrentLoca
   };
 }
 
+const GERMAN_AMOUNT = /^(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/;
+
+/** Accepts `12,50` and `1.234,50`. Everything else is left as it is for the backend to validate. */
+function toDecimalString(amount: string): string {
+  const trimmed = amount.trim();
+  return GERMAN_AMOUNT.test(trimmed) ? trimmed.replaceAll('.', '').replace(',', '.') : trimmed;
+}
+
 export function toCashTransactionInput(form: TransactionFormState): TransactionInput {
   if (!form.financialAccountId) {
     throw new Error('Select an account.');
@@ -71,7 +77,7 @@ export function toCashTransactionInput(form: TransactionFormState): TransactionI
   return {
     direction: form.direction,
     transactionDate: form.transactionDate,
-    amount: form.amount.trim(),
+    amount: toDecimalString(form.amount),
     description: form.description.trim(),
     category: form.category.trim() || undefined,
     note: form.note.trim() || undefined,

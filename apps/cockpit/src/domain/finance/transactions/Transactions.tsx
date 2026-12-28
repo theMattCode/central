@@ -1,4 +1,4 @@
-import { createStore, For, Loading, Show } from 'solid-js';
+import { createEffect, createStore, For, Loading, Show, untrack } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import {
   MdFillAdd as AddIcon,
@@ -9,7 +9,7 @@ import {
 } from 'solid-icons/md';
 import { Button } from '@/components/Button/Button.tsx';
 import { ButtonGroup, type Option as ButtonGroupOption } from '@/components/ButtonGroup/ButtonGroup.tsx';
-import { toErrorMessage } from '@/utils/formatting.ts';
+import { toErrorMessage } from '@/utils/errors.ts';
 import {
   createEmptyTransactionFormState,
   toCashTransactionInput,
@@ -19,10 +19,13 @@ import {
   type TransactionFormState,
 } from '@/domain/finance/transactions/model.ts';
 import { useTransactions } from '@/domain/finance/transactions/data.ts';
-import { useDateRange } from '@/utils/useDateRange.ts';
+import { getCurrentDate, isInDateRange } from '@/utils/datetime/datetime.ts';
+import { useDateRange } from '@/utils/datetime/useDateRange.ts';
+import { useTimeZone } from '@/utils/datetime/useTimeZone.ts';
 import { SummaryStrip } from '@/domain/finance/transactions/SummaryStrip.tsx';
 import { ResultBoundary } from '@/components/ResultBoundary/ResultBoundary.tsx';
 import { Section } from '@/components/Section/Section.tsx';
+import { FormFields } from '@/components/FormFields/FormFields.tsx';
 import { Input } from '@/components/Input/Input.tsx';
 import { Icon } from '@/components/Icon/Icon.tsx';
 import { PayMoneyIcon, ReceiveMoneyIcon } from '@/components/Icon/OriginalIcons.tsx';
@@ -33,20 +36,35 @@ import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
 export type Direction = { value: TransactionDirection; label: string };
 
 export function Transactions() {
-  const { dateRange /*, onFromChanged, onToChanged */ } = useDateRange();
+  const timeZone = useTimeZone();
+  const { dateRange /*, onFromChanged, onToChanged */ } = useDateRange(timeZone);
   const transactions = useTransactions(dateRange);
   const accounts = useAccounts();
 
   const [state, setState] = createStore({
-    form: createEmptyTransactionFormState(),
+    form: createEmptyTransactionFormState(untrack(() => getCurrentDate(timeZone()))),
     editingTransactionId: null as string | null,
     formError: null as string | null,
+    /** Tells that a saved transaction is missing in the list on purpose. */
+    notice: null as string | null,
   });
+
+  // The date suggested by the server is replaced by the date of the browser, unless another one was picked.
+  createEffect(
+    () => getCurrentDate(timeZone()),
+    (today, previous) => {
+      setState((current) => {
+        if (!current.editingTransactionId && current.form.transactionDate === previous) {
+          current.form.transactionDate = today;
+        }
+      });
+    },
+  );
 
   const resetForm = () => {
     setState((current) => {
       current.editingTransactionId = null;
-      current.form = createEmptyTransactionFormState();
+      current.form = createEmptyTransactionFormState(getCurrentDate(timeZone()));
       current.formError = null;
     });
   };
@@ -68,16 +86,25 @@ export function Transactions() {
   };
 
   const submitForm = async () => {
-    setState((current) => void (current.formError = null));
+    setState((current) => {
+      current.formError = null;
+      current.notice = null;
+    });
+    const submittedId = state.editingTransactionId;
 
     try {
       const input = toCashTransactionInput(state.form);
-      if (state.editingTransactionId) {
-        await transactions.update(state.editingTransactionId, input);
+      if (submittedId) {
+        await transactions.update(submittedId, input);
       } else {
         await transactions.create(input);
       }
-      resetForm();
+      if (!isInDateRange(input.transactionDate, dateRange)) {
+        const notice = `Saved. The list does not show ${input.transactionDate}, only ${dateRange.from} to ${dateRange.to}.`;
+        setState((current) => void (current.notice = notice));
+      }
+      // Keep the form if another transaction was opened for editing in the meantime.
+      if (state.editingTransactionId === submittedId) resetForm();
     } catch (error) {
       setState((current) => void (current.formError = toErrorMessage(error)));
     }
@@ -127,6 +154,11 @@ export function Transactions() {
             <RefreshIcon class="h-5 w-5" />
           </button>
        */}
+          <Show when={state.notice}>
+            <p class="text-sm text-(--color-txt-sec)" role="status">
+              {state.notice}
+            </p>
+          </Show>
           <Show when={transactions.isRefreshing()}>
             <p class="text-sm text-(--color-txt-sec)">Updating transactions...</p>
           </Show>
@@ -192,16 +224,20 @@ function TransactionForm(props: TransactionFormProps) {
           void props.onSubmit();
         }}
       >
-        <div class="w-full grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
-          <label class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
-            Direction
+        <FormFields
+          class="w-full grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4"
+          disabled={props.isSubmitting}
+        >
+          <div class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
+            <span id="transaction-direction-label">Direction</span>
             <ButtonGroup
+              aria-labelledby="transaction-direction-label"
               defaultValue={DIRECTION_OPTIONS[0]}
               value={DIRECTION_OPTIONS.find((option) => option.id === props.form.direction)}
               options={DIRECTION_OPTIONS}
               onChanged={(option) => updateForm({ direction: option.id as TransactionDirection })}
             />
-          </label>
+          </div>
           <label class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
             Date
             <Input
@@ -263,7 +299,7 @@ function TransactionForm(props: TransactionFormProps) {
             Note
             <Input value={props.form.note} onInput={(event) => updateForm({ note: event.currentTarget.value })} />
           </label>
-        </div>
+        </FormFields>
         <div class="flex gap-4 justify-end">
           <Show when={props.editing}>
             <Button

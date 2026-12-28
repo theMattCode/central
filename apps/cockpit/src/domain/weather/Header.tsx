@@ -1,14 +1,18 @@
 import type { WeatherLocation } from '@/domain/weather/model/model.ts';
 import { MdOutlineLocation_on as LocationIcon, MdFillUpdate as UpdateIcon } from 'solid-icons/md';
-import { getFormattedDate } from '@/utils/formatting.ts';
+import { formatDateTime } from '@/utils/datetime/datetime.ts';
+import { useTimeZone } from '@/utils/datetime/useTimeZone.ts';
 
 type Props = {
   location: WeatherLocation;
+  /** ISO timestamp of the shown weather data. */
+  fetchedAt: string;
   isRefreshing: boolean;
   onRefresh: () => void;
 };
 
 export function Header(props: Props) {
+  const timeZone = useTimeZone();
   const locationUrl = () =>
     `https://www.google.com/maps?q=${props.location.latitude.toFixed(4)},${props.location.longitude.toFixed(4)}`;
   return (
@@ -32,7 +36,7 @@ export function Header(props: Props) {
             {props.location.latitude.toFixed(4)}, {props.location.longitude.toFixed(4)}
           </a>
         </div>
-        <span class="text-(--color-txt-sec)">{getFormattedDate()}</span>
+        <span class="text-(--color-txt-sec)">{formatDateTime(props.fetchedAt, timeZone())}</span>
       </div>
     </header>
   );

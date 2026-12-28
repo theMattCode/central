@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Loading, Show } from 'solid-js';
+import { createMemo, createSignal, flush, Loading, Show } from 'solid-js';
 import { MdFillAdd as AddIcon } from 'solid-icons/md';
 import { ResultBoundary } from '@/components/ResultBoundary/ResultBoundary.tsx';
 import { Section } from '@/components/Section/Section.tsx';
@@ -8,22 +8,33 @@ import { useAccounts } from '@/domain/finance/accounts/data.ts';
 import { ErrorMessage } from '@/domain/finance/accounts/ErrorMessage.tsx';
 import { createEmptyFinancialAccountInput } from '@/domain/finance/accounts/model.ts';
 import { SortableAccountList } from '@/domain/finance/accounts/SortableAccountList.tsx';
-import { toErrorMessage } from '@/utils/formatting.ts';
+import { toErrorMessage } from '@/utils/errors.ts';
 
 export function AccountsPage() {
   const accounts = useAccounts();
   const [actionError, setActionError] = createSignal<string | null>(null);
+  const [isChangingStatus, setIsChangingStatus] = createSignal(false);
 
   const activeAccounts = createMemo(() => accounts.data.accounts.filter((account) => account.status === 'active'));
   const archivedAccounts = createMemo(() => accounts.data.accounts.filter((account) => account.status === 'archived'));
 
   const runAccountAction = async (accountAction: () => Promise<void>) => {
     setActionError(null);
+    // Without this, Solid holds the writes back until the action is done.
+    flush();
     try {
       await accountAction();
     } catch (error) {
       setActionError(toErrorMessage(error));
     }
+  };
+
+  /** Archives or restores an account; one at a time, so a double click does not send the request twice. */
+  const changeStatus = async (statusAction: () => Promise<void>) => {
+    if (isChangingStatus()) return;
+    setIsChangingStatus(true);
+    await runAccountAction(statusAction);
+    setIsChangingStatus(false);
   };
 
   return (
@@ -48,14 +59,16 @@ export function AccountsPage() {
           <SortableAccountList
             accounts={activeAccounts()}
             emptyMessage={archivedAccounts().length > 0 ? 'No active accounts.' : 'No accounts yet.'}
+            isChangingStatus={isChangingStatus()}
             onUpdate={accounts.update}
-            onArchive={(account) => void runAccountAction(() => accounts.archive(account.id))}
+            onArchive={(account) => void changeStatus(() => accounts.archive(account.id))}
             onReorder={(accountIds) => void runAccountAction(() => accounts.reorder(accountIds))}
           />
           <Show when={archivedAccounts().length > 0}>
             <ArchivedAccounts
               accounts={archivedAccounts()}
-              onRestore={(account) => void runAccountAction(() => accounts.restore(account.id))}
+              isChangingStatus={isChangingStatus()}
+              onRestore={(account) => void changeStatus(() => accounts.restore(account.id))}
             />
           </Show>
         </ResultBoundary>

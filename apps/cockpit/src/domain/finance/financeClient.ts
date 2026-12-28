@@ -9,7 +9,7 @@ import {
   validateReorderFinancialAccountsInput,
   validateUpdateFinancialAccountInput,
 } from '@/domain/finance/accounts/model.ts';
-import { isIsoDateRange, type IsoDateRange } from '@/utils/datetime.ts';
+import { isIsoDateRange, type IsoDateRange } from '@/utils/datetime/datetime.ts';
 
 export interface FinanceClient {
   getTransactions(input: IsoDateRange, options?: { signal?: AbortSignal }): Promise<TransactionsResponse>;

@@ -1,12 +1,15 @@
 # Cockpit
 
 SolidJS 2 frontend application for the Central dashboard, with TanStack Solid Start 2 providing file-based routing,
-SSR, and server functions. Both framework integrations are pinned to release-candidate versions intentionally while
-their SolidJS 2 support stabilizes.
+SSR, and server functions. TanStack Solid Start and Router are pinned to release candidates because their SolidJS 2
+support has no stable release yet.
 
 Cockpit code follows SolidJS 2 semantics: JSX props stay reactive, stores use draft-first updates, async data flows
 through derived stores and `Loading`/`Errored` boundaries, mutations use actions with optimistic state, effects
 separate tracked computation from imperative work, and component lifecycle cleanup uses `onSettled`.
+
+Solid holds back signal writes made together with an action until the action is done. State that must show right away,
+like a disabled submit button, needs `createOptimistic` inside of the action or a `flush()` before the action starts.
 
 Async sources that are read during server rendering must not reject: Solid's stream renderer attaches its promise
 handlers late, so a request that fails early would terminate the server process. Wrap the request in `toAsyncResult`
@@ -19,7 +22,7 @@ Current primary routes:
 - `/` for the overview dashboard
 - `/finance/transactions` for income and expense management
 - `/finance/accounts` for financial account management
-- `/jarvis` for the dedicated Jarvis workspace
+- `/jarvis` for the dedicated Jarvis workspace (not in the navigation yet)
 
 ## Jarvis Route
 
@@ -91,6 +94,12 @@ The tests do not hydrate server-rendered pages. After changes to `ResultBoundary
 works on a page whose first request failed on the server: start cockpit with an unreachable `BACKEND_BASE_URL`, open
 `/finance/transactions`, start the backend and press Retry.
 
+## Time Zones
+
+The server always works in UTC, the browser in its own time zone. Code that depends on local time gets the time zone from
+`useTimeZone` (`src/utils/datetime/`). It starts with UTC on a page that the server rendered and switches to the browser's
+time zone right after hydration, so dates and data are corrected if the local day differs from the UTC day.
+
 ## Weather Widget
 
 The weather widget module owns its loading contract:
@@ -98,6 +107,8 @@ The weather widget module owns its loading contract:
 - The route loader calls weather-module helpers for the initial widget data on the cockpit server.
 - Widget refreshes continue through a TanStack Start server function, so browsers never call backend directly.
 - Cockpit reads the backend weather API via `GET /api/v1/weather/current?lat=<latitude>&lon=<longitude>&timezone=<tz>`.
+- The header shows when the backend got the data from the weather provider (`meta.fetchedAt`), in German.
+- An open page refreshes the weather every 10 minutes, and right away when the user returns to the tab with older data.
 - Configure the backend base URL on the cockpit server with `BACKEND_BASE_URL` (runtime) or `VITE_BACKEND_API_BASE_URL` (build-time fallback).
 
 If neither is set, cockpit uses `http://localhost:3010` as the local orchestrator default. Other runtimes should set `BACKEND_BASE_URL` explicitly instead of relying on endpoint probing.
@@ -107,7 +118,7 @@ wires the framework-agnostic SDKs itself: `@sentry/browser` is initialized in `s
 `VITE_SENTRY_ENVIRONMENT`, build time) with route-named page load and navigation spans
 (`src/utils/sentry/routerTracing.ts`), `@sentry/node` in `instrument.server.mjs` (`SENTRY_DSN`, runtime, loaded with
 `node --import`), server request and server function errors are reported by the global middleware in `src/start.ts`,
-and `@sentry/vite-plugin` uploads source maps. See [error monitoring](../../docs/service-catalog.md#error-monitoring).
+and `@sentry/vite-plugin` uploads source maps. Input that the backend rejects (status 400 or 409) is not reported. See [error monitoring](../../docs/service-catalog.md#error-monitoring).
 
 Weather widget diagnostics are written by cockpit as structured logger records (`src/utils/logger`) with scope `cockpit.weather.*`, including invalid location payloads, outbound request attempts, and upstream request failures.
 
@@ -129,7 +140,10 @@ The `/finance/transactions` route manages manual income and expense transactions
   summary.
 - Every transaction is booked on a financial account. The account picker offers active `EUR` accounts and keeps an
   already assigned archived account when editing.
-- Amounts are entered and displayed as decimal strings while backend persistence uses integer minor units.
+- The list starts with the current month up to today. After saving a transaction with another date, a notice tells that
+  the list does not show it.
+- Amounts can be entered with a decimal comma (`1.234,50`) or point (`1234.50`).
+- Amounts are sent and displayed as decimal strings while backend persistence uses integer minor units.
 
 Failed requests for the transactions or accounts are written as structured logger records (`src/utils/logger`) with scope
 `cockpit.finance.*` and the events `transactions-refresh-failed` and `accounts-refresh-failed`. The browser only receives

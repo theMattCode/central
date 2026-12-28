@@ -1,4 +1,4 @@
-import { useMatches } from '@tanstack/solid-router';
+import { Link, useMatches } from '@tanstack/solid-router';
 import { createMemo, For, Show } from 'solid-js';
 import { Dynamic } from '@solidjs/web';
 
@@ -35,11 +35,11 @@ export function Breadcrumb() {
 export function BreadcrumbItem(props: { crumb: Crumb; href?: string }) {
   const icon = createMemo(() => ('icon' in props.crumb ? props.crumb.icon : null));
   return (
-    <a href={props.href} class={['font-medium', { 'text-lg': Boolean(icon()), 'text-md': !icon() }]}>
+    <Link to={props.href} class={`font-medium ${icon() ? 'text-lg' : 'text-md'}`}>
       <Show when={icon()} fallback={'label' in props.crumb ? props.crumb.label : null}>
         {(CrumbIcon) => <Dynamic component={CrumbIcon()} />}
       </Show>
-    </a>
+    </Link>
   );
 }
 

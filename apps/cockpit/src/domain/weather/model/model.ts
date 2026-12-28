@@ -57,6 +57,8 @@ export interface CurrentWeather {
 export type WeatherData = Readonly<{
   location: WeatherLocation;
   current: Readonly<CurrentWeather>;
+  /** When the backend got the data from the weather provider, as an ISO timestamp in UTC. */
+  fetchedAt: string;
   /*
   hourlyTemperature: HourlyTemperaturePoint[];
   nextFourHoursPrecipitation: HourlyPrecipitationPoint[];

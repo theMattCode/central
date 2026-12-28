@@ -1,4 +1,4 @@
-import { toErrorMessage } from '@/utils/formatting.ts';
+import { toErrorMessage } from '@/utils/errors.ts';
 
 const DEFAULT_BACKEND_BASE_URL = 'http://localhost:3010';
 
@@ -12,7 +12,7 @@ type BackendError = {
   };
 };
 
-export async function resolveErrorMessage(response: Response): Promise<string> {
+async function resolveErrorMessage(response: Response): Promise<string> {
   try {
     const payload = (await response.json()) as BackendError;
     if (payload.error?.message) {
@@ -25,6 +25,21 @@ export async function resolveErrorMessage(response: Response): Promise<string> {
   return `request failed with status ${response.status}`;
 }
 
+/** The backend rejected what the user entered. The form shows the message; it is no defect to report. */
+export class RejectedInputError extends Error {
+  override name = 'RejectedInputError';
+}
+
+const REJECTED_INPUT_STATUS = [400, 409];
+
+/** Throws the error message of the backend if the request failed. */
+export async function assertSuccess(response: Response): Promise<void> {
+  if (response.ok) return;
+
+  const message = await resolveErrorMessage(response);
+  throw REJECTED_INPUT_STATUS.includes(response.status) ? new RejectedInputError(message) : new Error(message);
+}
+
 export async function fetchJson<T>(url: URL, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
@@ -35,9 +50,7 @@ export async function fetchJson<T>(url: URL, init?: RequestInit): Promise<T> {
     },
   });
 
-  if (!response.ok) {
-    throw new Error(await resolveErrorMessage(response));
-  }
+  await assertSuccess(response);
 
   return (await response.json()) as T;
 }

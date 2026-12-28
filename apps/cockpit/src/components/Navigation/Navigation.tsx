@@ -4,15 +4,15 @@ import {
   MdFillClose as CloseIcon,
   MdFillMenu as MenuIcon,
   MdOutlineHome as HomeIcon,
-  MdOutlineMail as MailIcon,
-  MdOutlineMonitor_weight as MonitorModeIcon,
-  MdOutlineTask as TaskIcon,
-  MdFillSettings as SettingsIcon,
+  // MdOutlineMail as MailIcon,
+  // MdOutlineMonitor_weight as MonitorModeIcon,
+  // MdOutlineTask as TaskIcon,
+  // MdFillSettings as SettingsIcon,
 } from 'solid-icons/md';
 import {
   RiArrowsArrowLeftRightLine as IncomeAndExpenseIcon,
   RiBuildingsBankLine as AccountsIcon,
-  RiFinanceStockLine as InvestIcon,
+  // RiFinanceStockLine as InvestIcon,
 } from 'solid-icons/ri';
 import { NavigationGroup } from '@/components/Navigation/NavigationGroup.tsx';
 import { createSignal, Show } from 'solid-js';
@@ -20,7 +20,7 @@ import { BrandIdentity } from '@/components/Brand/BrandIdentity.tsx';
 import { Icon } from '@/components/Icon/Icon.tsx';
 import {
   SidebarSimpleDuotoneIcon as NavigationToggleIcon,
-  WaveformIcon as JarvisIcon,
+  // WaveformIcon as JarvisIcon,
 } from '@/components/Icon/OriginalIcons.tsx';
 
 export function Navigation() {
@@ -108,6 +108,7 @@ function DrawerContent(props: { onNavigate?: () => void }) {
         <NavigationItem Icon={HomeIcon} to="/" onClick={props.onNavigate}>
           Overview
         </NavigationItem>
+        {/* TODO enable the commented out entries and their icon imports once they are implemented
         <NavigationItem Icon={JarvisIcon} to="/jarvis" onClick={props.onNavigate}>
           Jarvis
         </NavigationItem>
@@ -115,6 +116,7 @@ function DrawerContent(props: { onNavigate?: () => void }) {
           <NavigationItem Icon={TaskIcon}>Tasks</NavigationItem>
           <NavigationItem Icon={MailIcon}>E-Mail</NavigationItem>
         </NavigationGroup>
+        */}
         <NavigationGroup title="Finance">
           <NavigationItem Icon={IncomeAndExpenseIcon} to="/finance/transactions" onClick={props.onNavigate}>
             Transactions
@@ -122,13 +124,15 @@ function DrawerContent(props: { onNavigate?: () => void }) {
           <NavigationItem Icon={AccountsIcon} to="/finance/accounts" onClick={props.onNavigate}>
             Accounts
           </NavigationItem>
-          <NavigationItem Icon={InvestIcon}>Invest</NavigationItem>
+          {/* <NavigationItem Icon={InvestIcon}>Invest</NavigationItem> */}
         </NavigationGroup>
       </nav>
+      {/*
       <div class="w-full mt-auto pt-4 flex flex-col gap-1">
         <NavigationItem Icon={SettingsIcon}>Settings</NavigationItem>
         <NavigationItem Icon={MonitorModeIcon}>Display</NavigationItem>
       </div>
+      */}
     </div>
   );
 }

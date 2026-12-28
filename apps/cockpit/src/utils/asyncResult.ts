@@ -1,4 +1,4 @@
-import { toErrorMessage } from '@/utils/formatting.ts';
+import { toErrorMessage } from '@/utils/errors.ts';
 
 /** Outcome of an async request as a value, so a failure does not reject. */
 export type AsyncResult<T> = { value: T; error: undefined } | { value: undefined; error: Error };
