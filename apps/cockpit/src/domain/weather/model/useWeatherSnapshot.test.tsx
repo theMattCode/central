@@ -11,7 +11,7 @@ vi.mock('@/domain/weather/model/fetchWeatherData.ts', () => ({
   fetchWeatherData: vi.fn(),
 }));
 
-const WEATHER_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
+const REFRESH_INTERVAL_MS = 10 * 60 * 1000;
 
 const TEST_LOCATION: WeatherLocation = {
   id: 'test-location',
@@ -68,16 +68,55 @@ describe('useWeatherSnapshot', () => {
     expect(await screen.findByText('fetch failed')).toBeDefined();
   });
 
-  it('refreshes weather data every 15 minutes', async () => {
+  it('refreshes weather data every 10 minutes', async () => {
     vi.useFakeTimers();
     renderWeather(() => TEST_LOCATION);
     await vi.waitFor(() => expect(fetchWeatherDataMock).toHaveBeenCalledTimes(1));
 
-    await vi.advanceTimersByTimeAsync(WEATHER_REFRESH_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
     await vi.waitFor(() => expect(fetchWeatherDataMock).toHaveBeenCalledTimes(2));
 
-    await vi.advanceTimersByTimeAsync(WEATHER_REFRESH_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
     await vi.waitFor(() => expect(fetchWeatherDataMock).toHaveBeenCalledTimes(3));
+  });
+
+  it('refreshes outdated weather data when the user returns to the tab', async () => {
+    vi.useFakeTimers();
+    renderWeather(() => TEST_LOCATION);
+    await vi.waitFor(() => expect(fetchWeatherDataMock).toHaveBeenCalledTimes(1));
+
+    // Timers do not run while the computer sleeps, only the clock moves on.
+    vi.setSystemTime(Date.now() + REFRESH_INTERVAL_MS);
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    await vi.waitFor(() => expect(fetchWeatherDataMock).toHaveBeenCalledTimes(2));
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS - 60 * 1000);
+    expect(fetchWeatherDataMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes outdated weather data after a sleep even if the tab stayed visible', async () => {
+    vi.useFakeTimers();
+    renderWeather(() => TEST_LOCATION);
+    await vi.waitFor(() => expect(fetchWeatherDataMock).toHaveBeenCalledTimes(1));
+
+    vi.setSystemTime(Date.now() + REFRESH_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(60 * 1000);
+
+    await vi.waitFor(() => expect(fetchWeatherDataMock).toHaveBeenCalledTimes(2));
+  });
+
+  it('keeps recent weather data when the user returns to the tab', async () => {
+    vi.useFakeTimers();
+    renderWeather(() => TEST_LOCATION);
+    await vi.waitFor(() => expect(fetchWeatherDataMock).toHaveBeenCalledTimes(1));
+
+    await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS - 60 * 1000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(fetchWeatherDataMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps existing data visible while a refresh is in flight', async () => {
@@ -89,7 +128,7 @@ describe('useWeatherSnapshot', () => {
     expect(screen.getByText('20')).toBeDefined();
 
     fetchWeatherDataMock.mockImplementationOnce(() => new Promise<WeatherData>(() => undefined));
-    await vi.advanceTimersByTimeAsync(WEATHER_REFRESH_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
 
     expect(fetchWeatherDataMock).toHaveBeenCalledTimes(2);
     expect(screen.getByText('20')).toBeDefined();
