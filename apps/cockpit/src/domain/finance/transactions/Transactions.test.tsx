@@ -92,6 +92,19 @@ describe('Transactions', () => {
     expect(await screen.findByText('Income')).toBeDefined();
   });
 
+  it('keeps the direction when its label is clicked', async () => {
+    getTransactions.mockResolvedValue(RESPONSE);
+    renderPage();
+    const income = await screen.findByRole('radio', { name: 'Einnahme' });
+    await userEvent.click(income);
+
+    await userEvent.click(screen.getByText('Direction'));
+
+    expect(income.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radiogroup', { name: 'Direction' })).toBeDefined();
+    expect(screen.getByRole('radio', { name: 'Ausgabe' })).toBeDefined();
+  });
+
   describe('while a new transaction is being saved', () => {
     let finishSaving: () => void;
 

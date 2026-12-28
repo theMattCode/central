@@ -199,15 +199,16 @@ function TransactionForm(props: TransactionFormProps) {
           class="w-full grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4"
           disabled={props.isSubmitting}
         >
-          <label class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
-            Direction
+          <div class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
+            <span id="transaction-direction-label">Direction</span>
             <ButtonGroup
+              aria-labelledby="transaction-direction-label"
               defaultValue={DIRECTION_OPTIONS[0]}
               value={DIRECTION_OPTIONS.find((option) => option.id === props.form.direction)}
               options={DIRECTION_OPTIONS}
               onChanged={(option) => updateForm({ direction: option.id as TransactionDirection })}
             />
-          </label>
+          </div>
           <label class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
             Date
             <Input
