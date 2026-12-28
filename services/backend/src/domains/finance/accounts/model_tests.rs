@@ -1,10 +1,26 @@
-use super::{FinancialAccountInput, FinancialAccountOrderInput, FinancialAccountType};
+use chrono::NaiveDate;
+
+use super::{
+    FinancialAccountInput, FinancialAccountOrderInput, FinancialAccountType,
+    FinancialAccountsQueryInput, OpeningBalanceDraft, OpeningBalanceInput,
+};
 
 fn input(name: &str, account_type: &str, currency: &str) -> FinancialAccountInput {
     FinancialAccountInput {
         name: Some(name.to_string()),
         account_type: Some(account_type.to_string()),
         primary_currency_code: Some(currency.to_string()),
+        opening_balance: None,
+    }
+}
+
+fn input_with_opening_balance(amount: Option<&str>, date: Option<&str>) -> FinancialAccountInput {
+    FinancialAccountInput {
+        opening_balance: Some(OpeningBalanceInput {
+            amount: amount.map(str::to_string),
+            date: date.map(str::to_string),
+        }),
+        ..input("Girokonto", "bank", "EUR")
     }
 }
 
@@ -136,4 +152,122 @@ fn order_input_rejects_duplicate_account_ids() {
         error.to_string(),
         "Field accountIds must not contain duplicates"
     );
+}
+
+#[test]
+fn draft_without_opening_balance_has_none() {
+    let draft = input("Girokonto", "bank", "EUR")
+        .into_draft()
+        .expect("valid input");
+
+    assert_eq!(draft.opening_balance, None);
+}
+
+#[test]
+fn draft_accepts_signed_opening_balances() {
+    for (amount, amount_minor_units) in [
+        ("0", 0),
+        ("-0.01", -1),
+        ("12.5", 1_250),
+        (" -1234.50 ", -123_450),
+        ("999999999.99", 99_999_999_999),
+        ("-999999999.99", -99_999_999_999),
+    ] {
+        let draft = input_with_opening_balance(Some(amount), Some("2026-12-28"))
+            .into_draft()
+            .unwrap_or_else(|error| panic!("{amount:?}: {error}"));
+
+        assert_eq!(
+            draft.opening_balance,
+            Some(OpeningBalanceDraft {
+                amount_minor_units,
+                date: NaiveDate::from_ymd_opt(2026, 12, 28).expect("valid date"),
+            }),
+            "{amount:?}"
+        );
+    }
+}
+
+#[test]
+fn draft_rejects_invalid_opening_balance_amounts() {
+    for amount in [
+        "",
+        "-",
+        "+1",
+        "--1",
+        "1,50",
+        "1.234",
+        // Cockpit sends these for `1.234,50` and `1.234.567`.
+        "1.234.50",
+        "1.234.567",
+        "1.",
+        ".5",
+        "abc",
+        "1000000000",
+        "-1000000000",
+        "99999999999999999999",
+    ] {
+        let error = input_with_opening_balance(Some(amount), Some("2026-12-28"))
+            .into_draft()
+            .expect_err(amount);
+
+        assert!(
+            error.to_string().contains("openingBalance.amount"),
+            "{amount:?} gave {error}"
+        );
+    }
+}
+
+#[test]
+fn draft_rejects_missing_opening_balance_amount() {
+    let error = input_with_opening_balance(None, Some("2026-12-28"))
+        .into_draft()
+        .expect_err("missing amount");
+
+    assert_eq!(
+        error.to_string(),
+        "Missing required field: openingBalance.amount"
+    );
+}
+
+#[test]
+fn draft_rejects_missing_or_invalid_opening_balance_date() {
+    for date in [
+        None,
+        Some(""),
+        Some("28.12.2026"),
+        Some("2026-02-30"),
+        Some("26-1-1"),
+    ] {
+        let error = input_with_opening_balance(Some("1"), date)
+            .into_draft()
+            .expect_err("invalid date");
+
+        assert!(
+            error.to_string().contains("openingBalance.date"),
+            "{date:?} gave {error}"
+        );
+    }
+}
+
+#[test]
+fn accounts_query_uses_the_given_date() {
+    let date = FinancialAccountsQueryInput {
+        date: Some("2026-12-28".to_string()),
+    }
+    .into_date()
+    .expect("valid date");
+
+    assert_eq!(date.to_string(), "2026-12-28");
+}
+
+#[test]
+fn accounts_query_rejects_malformed_dates() {
+    for date in ["", "today", "2026-02-30"] {
+        FinancialAccountsQueryInput {
+            date: Some(date.to_string()),
+        }
+        .into_date()
+        .expect_err(date);
+    }
 }

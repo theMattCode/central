@@ -6,7 +6,8 @@ use axum::{
 
 use crate::domains::finance::accounts::{
     FinancialAccount, FinancialAccountInput, FinancialAccountListResponse,
-    FinancialAccountOrderInput,
+    FinancialAccountOrderInput, FinancialAccountWithBalanceListResponse,
+    FinancialAccountsQueryInput,
 };
 use crate::domains::finance::model::{
     TransactionInput, TransactionListResponse, TransactionResponse, TransactionsQueryInput,
@@ -61,8 +62,12 @@ pub(in crate::domains::finance) async fn delete_transaction(
 
 pub(in crate::domains::finance) async fn list_financial_accounts(
     State(context): State<Context>,
-) -> Result<Json<FinancialAccountListResponse>, ApiError> {
-    let response = context.finance_service.list_financial_accounts().await?;
+    Query(query): Query<FinancialAccountsQueryInput>,
+) -> Result<Json<FinancialAccountWithBalanceListResponse>, ApiError> {
+    let response = context
+        .finance_service
+        .list_financial_accounts(query.into_date()?)
+        .await?;
 
     Ok(Json(response))
 }

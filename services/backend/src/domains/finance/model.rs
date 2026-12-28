@@ -217,47 +217,47 @@ fn clean_optional_text(input: Option<String>, field: &str) -> Result<Option<Stri
 }
 
 fn parse_amount_minor_units(input: &str) -> Result<i64, ApiError> {
+    parse_unsigned_minor_units(input.trim())
+        .filter(|amount| *amount > 0)
+        .ok_or_else(invalid_amount)
+}
+
+/// Like the amount of a transaction, but zero and a leading minus are allowed.
+pub(in crate::domains::finance) fn parse_signed_minor_units(
+    input: &str,
+    field: &str,
+) -> Result<i64, ApiError> {
     let value = input.trim();
-    if value.is_empty() || value.starts_with('-') || value.starts_with('+') {
-        return Err(invalid_amount());
-    }
-
-    let parts = value.split('.').collect::<Vec<_>>();
-    if parts.len() > 2
-        || parts[0].is_empty()
-        || !parts[0].chars().all(|value| value.is_ascii_digit())
-    {
-        return Err(invalid_amount());
-    }
-
-    let major = parts[0].parse::<i64>().map_err(|_| invalid_amount())?;
-    let minor = match parts.get(1) {
-        Some(fraction) if fraction.is_empty() || fraction.len() > 2 => return Err(invalid_amount()),
-        Some(fraction) if !fraction.chars().all(|value| value.is_ascii_digit()) => {
-            return Err(invalid_amount())
-        }
-        Some(fraction) => {
-            let padded = format!("{fraction:0<2}");
-            padded.parse::<i64>().map_err(|_| invalid_amount())?
-        }
-        None => 0,
+    let amount = match value.strip_prefix('-') {
+        Some(absolute) => parse_unsigned_minor_units(absolute).map(|amount| -amount),
+        None => parse_unsigned_minor_units(value),
     };
 
-    let total = major
-        .checked_mul(100)
-        .and_then(|value| value.checked_add(minor))
-        .ok_or_else(invalid_amount)?;
+    amount.ok_or_else(|| {
+        ApiError::BadRequest(format!(
+            "Field {field} must be between -999999999.99 and 999999999.99 with up to 2 decimal places and no thousands separators"
+        ))
+    })
+}
 
-    if total <= 0 || total > MAX_AMOUNT_MINOR_UNITS {
-        return Err(invalid_amount());
+/// Parses digits with up to two decimal places; `None` if malformed or above the maximum.
+fn parse_unsigned_minor_units(value: &str) -> Option<i64> {
+    let is_digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    let (major, fraction) = value.split_once('.').unwrap_or((value, "0"));
+    if !is_digits(major) || !is_digits(fraction) || fraction.len() > 2 {
+        return None;
     }
 
-    Ok(total)
+    let major = major.parse::<i64>().ok()?;
+    let minor = format!("{fraction:0<2}").parse::<i64>().ok()?;
+    let total = major.checked_mul(100)?.checked_add(minor)?;
+
+    (total <= MAX_AMOUNT_MINOR_UNITS).then_some(total)
 }
 
 fn invalid_amount() -> ApiError {
     ApiError::BadRequest(
-        "Field amount must be between 0.01 and 999999999.99 with up to 2 decimal places"
+        "Field amount must be between 0.01 and 999999999.99 with up to 2 decimal places and no thousands separators"
             .to_string(),
     )
 }

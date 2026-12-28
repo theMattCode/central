@@ -8,10 +8,10 @@ import { Button } from '@/components/Button/Button.tsx';
 import { Icon } from '@/components/Icon/Icon.tsx';
 import { Section } from '@/components/Section/Section.tsx';
 import { AccountSummary } from '@/domain/finance/accounts/AccountSummary.tsx';
-import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
+import type { FinancialAccount, FinancialAccountWithBalance } from '@/domain/finance/accounts/model.ts';
 
 type Props = {
-  accounts: FinancialAccount[];
+  accounts: FinancialAccountWithBalance[];
   /** Disables the buttons that archive or restore an account. */
   isChangingStatus: boolean;
   onRestore: (account: FinancialAccount) => void;
@@ -36,7 +36,7 @@ export function ArchivedAccounts(props: Props) {
         <ul aria-label="Archived accounts" class="w-full flex flex-col divide-y divide-(--color-section-border)">
           <For each={props.accounts}>
             {(account) => (
-              <li class="flex items-center gap-3 py-2 opacity-70">
+              <li class="flex flex-wrap items-center gap-3 py-2 opacity-70">
                 <AccountSummary account={account} />
                 <Button
                   type="button"

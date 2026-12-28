@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
+import type { FinancialAccountWithBalance } from '@/domain/finance/accounts/model.ts';
 import type { FinanceClient, TransactionsResponse } from '@/domain/finance/financeClient.ts';
 import { FinanceClientProvider } from '@/domain/finance/FinanceClientContext.tsx';
 import { Transactions } from '@/domain/finance/transactions/Transactions.tsx';
@@ -23,7 +23,7 @@ const RESPONSE: TransactionsResponse = {
   summary: { incomeTotal: EUR('100.00'), expenseTotal: EUR('25.00'), netTotal: EUR('75.00') },
   transactions: [],
 };
-const GIRO: FinancialAccount = {
+const GIRO: FinancialAccountWithBalance = {
   id: 'giro',
   name: 'Girokonto',
   accountType: 'bank',
@@ -31,6 +31,8 @@ const GIRO: FinancialAccount = {
   displayOrder: 0,
   status: 'active',
   archivedAt: null,
+  openingBalance: null,
+  balance: null,
   createdAt: '2026-05-01T10:00:00Z',
   updatedAt: '2026-05-01T10:00:00Z',
 };

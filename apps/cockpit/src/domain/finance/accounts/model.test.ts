@@ -1,42 +1,113 @@
 import { describe, expect, it } from 'vitest';
 import {
   moveAccountId,
+  toFinancialAccountInput,
   validateFinancialAccountIdInput,
   validateFinancialAccountInput,
   validateUpdateFinancialAccountInput,
   validateReorderFinancialAccountsInput,
 } from '@/domain/finance/accounts/model.ts';
 
+describe('toFinancialAccountInput', () => {
+  const form = {
+    name: ' Giro ',
+    accountType: 'bank',
+    primaryCurrencyCode: 'EUR',
+    openingAmount: '-1234,50',
+    openingDate: '2026-12-01',
+  } as const;
+
+  it('trims the texts and normalizes the opening balance', () => {
+    expect(toFinancialAccountInput(form)).toEqual({
+      name: 'Giro',
+      accountType: 'bank',
+      primaryCurrencyCode: 'EUR',
+      openingBalance: { amount: '-1234.50', date: '2026-12-01' },
+    });
+  });
+
+  it('has no opening balance without an amount', () => {
+    expect(toFinancialAccountInput({ ...form, openingAmount: '  ' }).openingBalance).toBeNull();
+  });
+
+  it('keeps an opening balance of zero', () => {
+    expect(toFinancialAccountInput({ ...form, openingAmount: '0' }).openingBalance?.amount).toBe('0');
+  });
+
+  it('rejects an amount without a date', () => {
+    expect(() => toFinancialAccountInput({ ...form, openingDate: '' })).toThrow(
+      'Enter a date for the opening balance.',
+    );
+  });
+});
+
 describe('validateFinancialAccountInput', () => {
   it('accepts every account type', () => {
     for (const accountType of ['cash', 'bank', 'credit', 'loan', 'investment']) {
-      expect(validateFinancialAccountInput({ name: 'Depot', accountType, primaryCurrencyCode: 'EUR' })).toEqual({
+      expect(
+        validateFinancialAccountInput({ name: 'Depot', accountType, primaryCurrencyCode: 'EUR', openingBalance: null }),
+      ).toEqual({
         name: 'Depot',
         accountType,
         primaryCurrencyCode: 'EUR',
+        openingBalance: null,
       });
     }
   });
 
   it('drops unknown fields', () => {
     expect(
-      validateFinancialAccountInput({ name: 'Depot', accountType: 'bank', primaryCurrencyCode: 'EUR', status: 'x' }),
-    ).toEqual({ name: 'Depot', accountType: 'bank', primaryCurrencyCode: 'EUR' });
+      validateFinancialAccountInput({
+        name: 'Depot',
+        accountType: 'bank',
+        primaryCurrencyCode: 'EUR',
+        openingBalance: { amount: '1.00', date: '2026-12-01', note: 'x' },
+        status: 'x',
+      }),
+    ).toEqual({
+      name: 'Depot',
+      accountType: 'bank',
+      primaryCurrencyCode: 'EUR',
+      openingBalance: { amount: '1.00', date: '2026-12-01' },
+    });
   });
 
   it.each([
     ['null', null],
     ['a string', 'Depot'],
-    ['a missing name', { accountType: 'bank', primaryCurrencyCode: 'EUR' }],
-    ['an unknown account type', { name: 'Depot', accountType: 'savings', primaryCurrencyCode: 'EUR' }],
-    ['a non-string currency', { name: 'Depot', accountType: 'bank', primaryCurrencyCode: 978 }],
+    ['a missing name', { accountType: 'bank', primaryCurrencyCode: 'EUR', openingBalance: null }],
+    [
+      'an unknown account type',
+      { name: 'Depot', accountType: 'savings', primaryCurrencyCode: 'EUR', openingBalance: null },
+    ],
+    ['a non-string currency', { name: 'Depot', accountType: 'bank', primaryCurrencyCode: 978, openingBalance: null }],
+    // Without this check an outdated page would silently remove the opening balance.
+    ['a missing opening balance', { name: 'Depot', accountType: 'bank', primaryCurrencyCode: 'EUR' }],
+    [
+      'a numeric opening amount',
+      {
+        name: 'Depot',
+        accountType: 'bank',
+        primaryCurrencyCode: 'EUR',
+        openingBalance: { amount: 1, date: '2026-12-01' },
+      },
+    ],
+    [
+      'a malformed opening date',
+      {
+        name: 'Depot',
+        accountType: 'bank',
+        primaryCurrencyCode: 'EUR',
+        openingBalance: { amount: '1', date: '01.12.2026' },
+      },
+    ],
   ])('rejects %s', (_label, input) => {
     expect(() => validateFinancialAccountInput(input)).toThrow('Invalid financial account payload.');
   });
 });
 
 describe('validateUpdateFinancialAccountInput', () => {
-  const account = { name: 'Depot', accountType: 'investment', primaryCurrencyCode: 'EUR' };
+  const account = { name: 'Depot', accountType: 'investment', primaryCurrencyCode: 'EUR', openingBalance: null };
 
   it('accepts an id with a valid account', () => {
     expect(validateUpdateFinancialAccountInput({ id: 'depot', account })).toEqual({ id: 'depot', account });

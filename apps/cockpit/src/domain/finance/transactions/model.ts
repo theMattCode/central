@@ -1,12 +1,9 @@
+import { toDecimalString, type MoneyAmount } from '@/domain/finance/amount.ts';
+
 export type TransactionDirection = 'income' | 'expense';
 
 /** The transaction flow books in EUR only; only EUR accounts can be picked. */
 export const TRANSACTION_CURRENCY_CODE = 'EUR';
-
-export type MoneyAmount = Readonly<{
-  amount: string;
-  currencyCode: string;
-}>;
 
 export type Transaction = Readonly<{
   id: string;
@@ -59,14 +56,6 @@ export function createEmptyTransactionFormState(transactionDate: string): Transa
     note: '',
     financialAccountId: '',
   };
-}
-
-const GERMAN_AMOUNT = /^(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/;
-
-/** Accepts `12,50` and `1.234,50`. Everything else is left as it is for the backend to validate. */
-function toDecimalString(amount: string): string {
-  const trimmed = amount.trim();
-  return GERMAN_AMOUNT.test(trimmed) ? trimmed.replaceAll('.', '').replace(',', '.') : trimmed;
 }
 
 export function toCashTransactionInput(form: TransactionFormState): TransactionInput {

@@ -39,7 +39,7 @@ export function Transactions() {
   const timeZone = useTimeZone();
   const { dateRange /*, onFromChanged, onToChanged */ } = useDateRange(timeZone);
   const transactions = useTransactions(dateRange);
-  const accounts = useAccounts();
+  const accounts = useAccounts(timeZone);
 
   const [state, setState] = createStore({
     form: createEmptyTransactionFormState(untrack(() => getCurrentDate(timeZone()))),

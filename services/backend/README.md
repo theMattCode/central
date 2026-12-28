@@ -22,7 +22,7 @@ The service is intentionally modular: shared process concerns live at the servic
 
 ### Finance Domain
 
-- `GET /api/v1/finance/accounts`
+- `GET /api/v1/finance/accounts?date=2026-12-28` (balances on `date`, by default the current UTC date)
 - `POST /api/v1/finance/accounts`
 - `PUT /api/v1/finance/accounts/:id` (`409` when the currency of an account with entries changes)
 - `PUT /api/v1/finance/accounts/order` (body `{ "accountIds": [...] }` with every active account exactly once)
@@ -35,7 +35,12 @@ The service is intentionally modular: shared process concerns live at the servic
 
 Finance manages financial accounts and the manual income and expense transactions booked on them. Every transaction
 needs a `financialAccountId`; new transactions only accept active `EUR` accounts. Amounts are exposed as decimal
-strings and stored in PostgreSQL as positive minor units. See the [finance domain](../../docs/domains/finance.md).
+strings and stored in PostgreSQL as positive minor units.
+
+Creating and updating an account accept `"openingBalance": { "amount": "-1234.50", "date": "2026-12-01" }`. The amount is
+signed. Updating replaces the account, so a missing or `null` opening balance removes a stored one. Only the account list
+returns the `balance`: `current` on the requested date and `monthEndForecast` if transactions are recorded after that date
+in the same month. It is `null` without an opening balance and before its date. See the [finance domain](../../docs/domains/finance.md).
 
 ### Weather Domain
 

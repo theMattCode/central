@@ -3,7 +3,25 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::domains::finance::model::MoneyAmount;
 use crate::error::ApiError;
+
+/// Balance of a financial account on a date, computed from its opening balance.
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountBalance {
+    pub current: MoneyAmount,
+    /// Only present if transactions are recorded after the date in the same month.
+    pub month_end_forecast: Option<BalanceForecast>,
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BalanceForecast {
+    #[serde(flatten)]
+    pub money: MoneyAmount,
+    pub date: NaiveDate,
+}
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

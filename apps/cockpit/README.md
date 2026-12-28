@@ -130,6 +130,9 @@ Both finance routes call backend finance APIs through TanStack Start server func
 The `/finance/accounts` route manages financial accounts:
 
 - Create and edit accounts inline; archived accounts move to a collapsed "Archived" section and can be restored.
+- An account can have an opening balance with a date, today by default. Clearing the amount removes it. Debts are negative.
+- Each account shows its balance of today and, if transactions are recorded for the rest of the month, a forecast for the
+  end of the month. Accounts without an opening balance show a dash. "Today" is the date in the browser's time zone.
 - Active accounts are reordered by drag and drop through a handle (pointer, touch, and keyboard via
   [`@dnd-kit/dom`](https://dndkit.com/), wired up directly because `@dnd-kit/solid` does not support SolidJS 2 yet).
   The new order shows immediately and rolls back if saving fails.
@@ -142,7 +145,7 @@ The `/finance/transactions` route manages manual income and expense transactions
   already assigned archived account when editing.
 - The list starts with the current month up to today. After saving a transaction with another date, a notice tells that
   the list does not show it.
-- Amounts can be entered with a decimal comma (`1.234,50`) or point (`1234.50`).
+- Amounts can be entered with a decimal comma (`1234,50`) or point (`1234.50`), without thousands separators.
 - Amounts are sent and displayed as decimal strings while backend persistence uses integer minor units.
 
 Failed requests for the transactions or accounts are written as structured logger records (`src/utils/logger`) with scope

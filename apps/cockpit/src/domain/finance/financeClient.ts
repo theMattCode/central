@@ -4,16 +4,18 @@ import type { Summary, Transaction } from '@/domain/finance/transactions/model.t
 import {
   type FinancialAccount,
   type FinancialAccountInput,
+  type FinancialAccountWithBalance,
   validateFinancialAccountIdInput,
   validateFinancialAccountInput,
   validateReorderFinancialAccountsInput,
   validateUpdateFinancialAccountInput,
 } from '@/domain/finance/accounts/model.ts';
-import { isIsoDateRange, type IsoDateRange } from '@/utils/datetime/datetime.ts';
+import { isIsoDate, isIsoDateRange, type IsoDate, type IsoDateRange } from '@/utils/datetime/datetime.ts';
 
 export interface FinanceClient {
   getTransactions(input: IsoDateRange, options?: { signal?: AbortSignal }): Promise<TransactionsResponse>;
-  getAccounts(options?: { signal?: AbortSignal }): Promise<FinancialAccount[]>;
+  /** All accounts with their balance on `date`. */
+  getAccounts(date: IsoDate, options?: { signal?: AbortSignal }): Promise<FinancialAccountWithBalance[]>;
   createAccount(input: FinancialAccountInput): Promise<FinancialAccount>;
   updateAccount(id: string, input: FinancialAccountInput): Promise<FinancialAccount>;
   archiveAccount(id: string): Promise<FinancialAccount>;
@@ -53,10 +55,21 @@ const fetchTransactions = createServerFn({ method: 'GET' })
   .validator(validateTransactionsParameters)
   .handler(async ({ data }) => requestTransactions(data.from, data.to));
 
-const fetchAccounts = createServerFn({ method: 'GET' }).handler(async () => {
-  const response = await fetchJson<{ accounts: FinancialAccount[] }>(getAccountsURL());
-  return response.accounts;
-});
+function validateBalanceDate(input: unknown): IsoDate {
+  if (!isIsoDate(input)) {
+    throw new Error('Invalid balance date.');
+  }
+  return input;
+}
+
+const fetchAccounts = createServerFn({ method: 'GET' })
+  .validator(validateBalanceDate)
+  .handler(async ({ data }) => {
+    const url = getAccountsURL();
+    url.searchParams.set('date', data);
+    const response = await fetchJson<{ accounts: FinancialAccountWithBalance[] }>(url);
+    return response.accounts;
+  });
 
 const postAccount = createServerFn({ method: 'POST' })
   .validator(validateFinancialAccountInput)
@@ -97,7 +110,7 @@ const putAccountOrder = createServerFn({ method: 'POST' })
 
 export const DEFAULT_FINANCE_CLIENT: FinanceClient = {
   getTransactions: ({ from, to }, { signal } = {}) => fetchTransactions({ data: { from, to }, signal }),
-  getAccounts: ({ signal } = {}) => fetchAccounts({ signal }),
+  getAccounts: (date, { signal } = {}) => fetchAccounts({ data: date, signal }),
   createAccount: (input) => postAccount({ data: input }),
   updateAccount: (id, account) => putAccount({ data: { id, account } }),
   archiveAccount: (id) => postArchiveAccount({ data: { id } }),

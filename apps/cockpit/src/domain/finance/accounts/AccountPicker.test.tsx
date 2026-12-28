@@ -15,6 +15,7 @@ function createAccount(partial: Partial<FinancialAccount> & Pick<FinancialAccoun
     displayOrder: partial.displayOrder ?? 0,
     status: partial.status ?? 'active',
     archivedAt: partial.archivedAt ?? null,
+    openingBalance: null,
     createdAt: '2026-10-17T10:00:00Z',
     updatedAt: '2026-10-17T10:00:00Z',
   };

@@ -13,10 +13,17 @@ import { Icon } from '@/components/Icon/Icon.tsx';
 import { Section } from '@/components/Section/Section.tsx';
 import { AccountEditor } from '@/domain/finance/accounts/AccountEditor.tsx';
 import { AccountSummary } from '@/domain/finance/accounts/AccountSummary.tsx';
-import { type FinancialAccount, type FinancialAccountInput, moveAccountId } from '@/domain/finance/accounts/model.ts';
+import {
+  type FinancialAccount,
+  type FinancialAccountInput,
+  type FinancialAccountWithBalance,
+  moveAccountId,
+} from '@/domain/finance/accounts/model.ts';
+import type { IsoDate } from '@/utils/datetime/datetime.ts';
 
 type Props = {
-  accounts: FinancialAccount[];
+  accounts: FinancialAccountWithBalance[];
+  today: IsoDate;
   emptyMessage: string;
   /** Disables the buttons that archive or restore an account. */
   isChangingStatus: boolean;
@@ -78,6 +85,7 @@ export function SortableAccountList(props: Props) {
                   <AccountEditor
                     label={`Edit ${account.name}`}
                     initialValue={account}
+                    today={props.today}
                     submitLabel="Save account"
                     submitText="Save"
                     submitIcon={SaveIcon}
