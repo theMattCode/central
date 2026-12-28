@@ -1,8 +1,8 @@
 # Cockpit
 
 SolidJS 2 frontend application for the Central dashboard, with TanStack Solid Start 2 providing file-based routing,
-SSR, and server functions. Both framework integrations are pinned to release-candidate versions intentionally while
-their SolidJS 2 support stabilizes.
+SSR, and server functions. TanStack Solid Start and Router are pinned to release candidates because their SolidJS 2
+support has no stable release yet.
 
 Cockpit code follows SolidJS 2 semantics: JSX props stay reactive, stores use draft-first updates, async data flows
 through derived stores and `Loading`/`Errored` boundaries, mutations use actions with optimistic state, effects
