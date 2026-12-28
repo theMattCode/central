@@ -238,6 +238,8 @@ fn draft_rejects_missing_or_invalid_opening_balance_date() {
         Some("28.12.2026"),
         Some("2026-02-30"),
         Some("26-1-1"),
+        Some("+12345-01-01"),
+        Some("-9999-01-01"),
     ] {
         let error = input_with_opening_balance(Some("1"), date)
             .into_draft()
@@ -263,7 +265,7 @@ fn accounts_query_uses_the_given_date() {
 
 #[test]
 fn accounts_query_rejects_malformed_dates() {
-    for date in ["", "today", "2026-02-30"] {
+    for date in ["", "today", "2026-02-30", "+12345-01-01", "-9999-01-01"] {
         FinancialAccountsQueryInput {
             date: Some(date.to_string()),
         }

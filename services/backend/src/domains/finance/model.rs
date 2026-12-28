@@ -195,11 +195,11 @@ fn required_iso_date(input: Option<String>, field: &str) -> Result<NaiveDate, Ap
     })
 }
 
-/// Accepts only the exact form `YYYY-MM-DD`; chrono alone also accepts shorter and longer years.
+/// Accepts only the exact form `YYYY-MM-DD`; chrono alone also accepts shorter and signed years.
 pub(in crate::domains::finance) fn parse_iso_date(value: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(value, "%Y-%m-%d")
         .ok()
-        .filter(|date| date.to_string() == value)
+        .filter(|date| value.len() == 10 && date.to_string() == value)
 }
 
 pub(in crate::domains::finance) fn clean_required_text(

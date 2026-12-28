@@ -1,4 +1,4 @@
-import { createSignal, createStore, flush, For, Show, untrack } from 'solid-js';
+import { createMemo, createSignal, createStore, flush, For, Show, untrack } from 'solid-js';
 import type { IconTypes } from 'solid-icons';
 import { MdFillClose as CancelIcon } from 'solid-icons/md';
 import { Button } from '@/components/Button/Button.tsx';
@@ -13,7 +13,8 @@ import {
   type FinancialAccountInput,
   type FinancialAccountType,
 } from '@/domain/finance/accounts/model.ts';
-import type { IsoDate } from '@/utils/datetime/datetime.ts';
+import { getCurrentDate } from '@/utils/datetime/datetime.ts';
+import { useTimeZone } from '@/utils/datetime/useTimeZone.ts';
 import { toErrorMessage } from '@/utils/errors.ts';
 
 type Props = {
@@ -21,8 +22,6 @@ type Props = {
   label: string;
   /** Read once when the editor opens. */
   initialValue: FinancialAccountInput;
-  /** Suggested date for a new opening balance. */
-  today: IsoDate;
   submitLabel: string;
   submitText: string;
   submitIcon: IconTypes;
@@ -46,7 +45,14 @@ export function AccountEditor(props: Props) {
   const [form, setForm] = createStore(untrack(() => toForm(props.initialValue)));
   const [error, setError] = createSignal<string | null>(null);
   const [isSubmitting, setIsSubmitting] = createSignal(false);
-  const openingDate = () => form.openingDate ?? props.today;
+  const timeZone = useTimeZone();
+  const [resetCount, setResetCount] = createSignal(0);
+  // Read once per opened or reset form, so the form submits the date it shows even past midnight.
+  const suggestedDate = createMemo(() => {
+    resetCount();
+    return getCurrentDate(timeZone());
+  });
+  const openingDate = () => form.openingDate ?? suggestedDate();
   const updateForm = (patch: Partial<EditorState>) => setForm((current) => void Object.assign(current, patch));
 
   const submit = async () => {
@@ -60,6 +66,7 @@ export function AccountEditor(props: Props) {
       await props.onSubmit(toFinancialAccountInput({ ...form, openingDate: openingDate() }));
       if (props.resetOnSuccess) {
         updateForm(toForm(props.initialValue));
+        setResetCount((count) => count + 1);
       }
     } catch (error) {
       setError(toErrorMessage(error));

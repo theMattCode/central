@@ -8,15 +8,11 @@ import { useAccounts } from '@/domain/finance/accounts/data.ts';
 import { ErrorMessage } from '@/domain/finance/accounts/ErrorMessage.tsx';
 import { createEmptyFinancialAccountInput } from '@/domain/finance/accounts/model.ts';
 import { SortableAccountList } from '@/domain/finance/accounts/SortableAccountList.tsx';
-import { getCurrentDate } from '@/utils/datetime/datetime.ts';
 import { useTimeZone } from '@/utils/datetime/useTimeZone.ts';
 import { toErrorMessage } from '@/utils/errors.ts';
 
 export function AccountsPage() {
-  const timeZone = useTimeZone();
-  // A memo, so the forms submit the date they show even if the page stays open past midnight.
-  const today = createMemo(() => getCurrentDate(timeZone()));
-  const accounts = useAccounts(timeZone);
+  const accounts = useAccounts(useTimeZone());
   const [actionError, setActionError] = createSignal<string | null>(null);
   const [isChangingStatus, setIsChangingStatus] = createSignal(false);
 
@@ -48,7 +44,6 @@ export function AccountsPage() {
         <AccountEditor
           label="New account"
           initialValue={createEmptyFinancialAccountInput()}
-          today={today()}
           submitLabel="Add account"
           submitText="Add"
           submitIcon={AddIcon}
@@ -64,7 +59,6 @@ export function AccountsPage() {
         >
           <SortableAccountList
             accounts={activeAccounts()}
-            today={today()}
             emptyMessage={archivedAccounts().length > 0 ? 'No active accounts.' : 'No accounts yet.'}
             isChangingStatus={isChangingStatus()}
             onUpdate={accounts.update}

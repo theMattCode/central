@@ -477,7 +477,7 @@ describe('AccountsPage', () => {
       expect(date.required).toBe(true);
     });
 
-    it('saves the shown date if the page stays open past midnight', async () => {
+    it('saves the shown date past midnight and then uses the new day', async () => {
       createAccountMock.mockResolvedValue(createAccount({ id: 'giro', name: 'Girokonto' }));
       render(() => <AccountsPage />, { wrapper: TestWrapper });
       await user.type(screen.getByLabelText('Name'), 'Girokonto');
@@ -489,6 +489,20 @@ describe('AccountsPage', () => {
 
       expect(shownDate).toBe('2026-12-28');
       expect(createAccountMock.mock.calls[0][0].openingBalance?.date).toBe(shownDate);
+      await waitFor(() => expect(getAccountsMock).toHaveBeenLastCalledWith('2026-12-29', undefined));
+      await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Opening date').value).toBe('2026-12-29'));
+    });
+
+    it('suggests the day on which an editor is opened', async () => {
+      getAccountsMock.mockResolvedValue([createAccount({ id: 'giro', name: 'Girokonto' })]);
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+      const edit = await screen.findByRole('button', { name: 'Edit Girokonto' });
+
+      vi.setSystemTime(new Date('2026-12-30T12:00:00Z'));
+      await user.click(edit);
+
+      const editor = within(screen.getByRole('form', { name: 'Edit Girokonto' }));
+      expect(editor.getByLabelText<HTMLInputElement>('Opening date').value).toBe('2026-12-30');
     });
 
     it('changes and shows a stored opening balance', async () => {

@@ -68,8 +68,8 @@ export type FinancialAccountForm = Readonly<{
 
 export function toFinancialAccountInput(form: FinancialAccountForm): FinancialAccountInput {
   const amount = toDecimalString(form.openingAmount);
-  if (amount && !form.openingDate) {
-    throw new Error('Enter a date for the opening balance.');
+  if (amount && !isIsoDate(form.openingDate)) {
+    throw new Error('Enter a valid date for the opening balance.');
   }
 
   return {

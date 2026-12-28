@@ -19,11 +19,9 @@ import {
   type FinancialAccountWithBalance,
   moveAccountId,
 } from '@/domain/finance/accounts/model.ts';
-import type { IsoDate } from '@/utils/datetime/datetime.ts';
 
 type Props = {
   accounts: FinancialAccountWithBalance[];
-  today: IsoDate;
   emptyMessage: string;
   /** Disables the buttons that archive or restore an account. */
   isChangingStatus: boolean;
@@ -84,7 +82,6 @@ export function SortableAccountList(props: Props) {
                   <AccountEditor
                     label={`Edit ${account.name}`}
                     initialValue={account}
-                    today={props.today}
                     submitLabel="Save account"
                     submitText="Save"
                     submitIcon={SaveIcon}

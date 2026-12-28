@@ -34,9 +34,10 @@ describe('toFinancialAccountInput', () => {
     expect(toFinancialAccountInput({ ...form, openingAmount: '0' }).openingBalance?.amount).toBe('0');
   });
 
-  it('rejects an amount without a date', () => {
-    expect(() => toFinancialAccountInput({ ...form, openingDate: '' })).toThrow(
-      'Enter a date for the opening balance.',
+  // Date inputs accept years with more than four digits.
+  it.each(['', '20266-01-01'])('rejects an amount with the date "%s"', (openingDate) => {
+    expect(() => toFinancialAccountInput({ ...form, openingDate })).toThrow(
+      'Enter a valid date for the opening balance.',
     );
   });
 });
