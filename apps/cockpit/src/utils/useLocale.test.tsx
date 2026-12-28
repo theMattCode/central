@@ -12,9 +12,15 @@ vi.mock('solid-js', async (importOriginal) => ({
 
 afterEach(() => {
   vi.restoreAllMocks();
+  delete document.documentElement.dataset.locale;
 });
 
-it('switches from the server locale to the browser locale after hydration', async () => {
+it.each([
+  ['the locale of the server', 'fr-FR', ['fr-FR', 'en-US']],
+  ['German if the server gave none', undefined, ['de-DE', 'en-US']],
+  ['the same locale without a switch', 'en-US', ['en-US']],
+])('hydrates in %s, then uses the browser locale', async (_, serverLocale, expected) => {
+  if (serverLocale) document.documentElement.dataset.locale = serverLocale;
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
   const locales: string[] = [];
 
@@ -25,5 +31,5 @@ it('switches from the server locale to the browser locale after hydration', asyn
   });
 
   expect(await screen.findByText('en-US')).toBeDefined();
-  expect(locales).toEqual(['de-DE', 'en-US']);
+  expect(locales).toEqual(expected);
 });

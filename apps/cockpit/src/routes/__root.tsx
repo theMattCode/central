@@ -8,6 +8,7 @@ import { Section } from '@/components/Section/Section.tsx';
 import { ContentArea } from '@/components/ContentArea/ContentArea.tsx';
 import { Navigation } from '@/components/Navigation/Navigation.tsx';
 import { MdOutlineHome as HomeIcon } from 'solid-icons/md';
+import { getPageLocale } from '@/utils/useLocale.ts';
 
 const Devtools = import.meta.env.DEV
   ? clientOnly(() => import('@/components/Devtools/Devtools.tsx'), { export: 'Devtools', lazy: true })
@@ -28,7 +29,7 @@ export const Route = createRootRoute({
 
 function RootDocument(props: ParentProps) {
   return (
-    <html lang="en">
+    <html lang="en" data-locale={getPageLocale()}>
       <head title={title}>
         <HeadContent />
       </head>

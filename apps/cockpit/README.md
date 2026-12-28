@@ -133,7 +133,8 @@ The `/finance/accounts` route manages financial accounts:
 - An account can have an opening balance with a date, today by default. Clearing the amount removes it. Debts are negative.
 - Each account shows its balance of today and, if transactions are recorded for the rest of the month, a forecast for the
   end of the month. Accounts without an opening balance, or with an opening date in the future, show a dash. "Today" is
-  the date in the browser's time zone. Balances and dates are formatted in the browser's locale (`useLocale`).
+  the date in the browser's time zone. Balances and dates are formatted in the browser's locale (`useLocale`);
+  the server takes it from the `Accept-Language` header.
 - Active accounts are reordered by drag and drop through a handle (pointer, touch, and keyboard via
   [`@dnd-kit/dom`](https://dndkit.com/), wired up directly because `@dnd-kit/solid` does not support SolidJS 2 yet).
   The new order shows immediately and rolls back if saving fails.
