@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/solid-start';
 import type { TransactionInput, Transaction } from '@/domain/finance/transactions/model.ts';
-import { fetchJson, resolveErrorMessage } from '@/utils/backend.ts';
+import { assertSuccess, fetchJson } from '@/utils/backend.ts';
 import { getFinanceURL } from '@/domain/finance/financeClient.ts';
 
 type UpdateTransactionInput = TransactionInput & {
@@ -96,10 +96,7 @@ async function requestUpdateCashTransaction(input: UpdateTransactionInput): Prom
 
 async function requestDeleteCashTransaction(input: DeleteTransactionInput): Promise<void> {
   const response = await fetch(getTransactionURL(input.id), { method: 'DELETE' });
-
-  if (!response.ok) {
-    throw new Error(await resolveErrorMessage(response));
-  }
+  await assertSuccess(response);
 }
 
 export const createCashTransaction = createServerFn({ method: 'POST' })

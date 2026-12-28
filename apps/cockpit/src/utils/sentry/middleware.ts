@@ -1,11 +1,15 @@
 import { captureException } from '@sentry/core';
 import { createMiddleware } from '@tanstack/solid-start';
+import { RejectedInputError } from '@/utils/backend.ts';
 
-async function reportErrors<T>(type: string, run: () => T | Promise<T>): Promise<T> {
+/** Input that the backend rejected is not reported, because the user can correct it. */
+export async function reportErrors<T>(type: string, run: () => T | Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    captureException(error, { mechanism: { type, handled: false } });
+    if (!(error instanceof RejectedInputError)) {
+      captureException(error, { mechanism: { type, handled: false } });
+    }
     throw error;
   }
 }
