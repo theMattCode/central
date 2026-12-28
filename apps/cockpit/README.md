@@ -141,7 +141,8 @@ The `/finance/transactions` route manages manual income and expense transactions
 - Every transaction is booked on a financial account. The account picker offers active `EUR` accounts and keeps an
   already assigned archived account when editing.
 - The list starts with the current month up to today.
-- Amounts are entered and displayed as decimal strings while backend persistence uses integer minor units.
+- Amounts can be entered with a decimal comma (`1.234,50`) or point (`1234.50`).
+- Amounts are sent and displayed as decimal strings while backend persistence uses integer minor units.
 
 Failed requests for the transactions or accounts are written as structured logger records (`src/utils/logger`) with scope
 `cockpit.finance.*` and the events `transactions-refresh-failed` and `accounts-refresh-failed`. The browser only receives
