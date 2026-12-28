@@ -11,6 +11,7 @@ Docker Compose definitions and scripts that run Central locally and in productio
 | [`deploy/docker-compose.prod.yml`](./deploy/docker-compose.prod.yml) | Production stack; shipped in the deploy bundle.                         |
 | [`deploy/.env.prod.example`](./deploy/.env.prod.example)             | Production env template, for the server and for local `pnpm prod`.      |
 | [`deploy/central-update`](./deploy/central-update)                   | Server update script; shipped in the deploy bundle.                     |
+| [`deploy/central-backup`](./deploy/central-backup)                   | Daily backup script with systemd units; shipped in the deploy bundle.   |
 | [`docker-compose.prod.local.yml`](./docker-compose.prod.local.yml)   | Overlay that builds the production image set from the checkout.         |
 | [`scripts/stack.sh`](./scripts/stack.sh)                             | Single entrypoint behind the root `pnpm` scripts.                       |
 | [`scripts/smoke_voice.py`](./scripts/smoke_voice.py)                 | Spoken roundtrip smoke test through STT, LLM, and TTS.                  |

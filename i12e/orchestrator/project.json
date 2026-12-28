@@ -11,6 +11,7 @@
         "commands": [
           "sh -n i12e/orchestrator/scripts/stack.sh",
           "bash -n i12e/orchestrator/deploy/central-update",
+          "bash -n i12e/orchestrator/deploy/central-backup",
           "docker compose --env-file i12e/orchestrator/.env.dev --file i12e/orchestrator/docker-compose.yml --profile '*' config --quiet",
           "docker compose --env-file i12e/orchestrator/deploy/.env.prod.example --file i12e/orchestrator/deploy/docker-compose.prod.yml config --quiet",
           "docker compose --env-file i12e/orchestrator/deploy/.env.prod.example --file i12e/orchestrator/deploy/docker-compose.prod.yml --file i12e/orchestrator/docker-compose.prod.local.yml config --quiet"

@@ -277,6 +277,9 @@ jobs:
             -C i12e/orchestrator/deploy \
             docker-compose.prod.yml \
             central-update \
+            central-backup \
+            central-backup.service \
+            central-backup.timer \
             .env.prod.example
 
       - name: Upload deploy bundle

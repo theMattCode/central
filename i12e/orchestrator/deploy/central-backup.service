@@ -1,0 +1,6 @@
+[Unit]
+Description=Back up the Central PostgreSQL database
+
+[Service]
+Type=oneshot
+ExecStart=/opt/central/central-backup

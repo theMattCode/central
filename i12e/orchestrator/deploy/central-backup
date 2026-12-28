@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Writes a daily PostgreSQL dump and removes daily dumps older than BACKUP_KEEP_DAYS.
+# Backups made by central-update use another name and are never removed here.
+set -euo pipefail
+umask 077
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+compose_file="${COMPOSE_FILE:-$script_dir/docker-compose.prod.yml}"
+env_file="${ENV_FILE:-$script_dir/.env.prod}"
+backup_dir="${BACKUP_DIR:-$script_dir/backups}"
+keep_days="${BACKUP_KEEP_DAYS:-14}"
+
+mkdir -p "$backup_dir"
+backup_file="$backup_dir/central-daily-$(date -u +%Y%m%dT%H%M%SZ).dump"
+partial_file="$backup_file.partial"
+trap 'rm -f "$partial_file"' EXIT
+
+docker compose --env-file "$env_file" --file "$compose_file" exec -T i12e-postgres \
+  sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "$partial_file"
+mv "$partial_file" "$backup_file"
+
+find "$backup_dir" -maxdepth 1 -name 'central-daily-*.dump' -mtime "+$keep_days" -delete
+echo "Wrote PostgreSQL backup: $backup_file"
