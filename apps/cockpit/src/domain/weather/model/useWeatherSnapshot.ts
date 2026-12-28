@@ -10,8 +10,10 @@ const WEATHER_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 export type WeatherSnapshot = {
   /** Throws the error of a failed request. */
   data: Accessor<WeatherData>;
+  /** Error of the latest request. */
   error: Accessor<Error | undefined>;
   isRefreshing: Accessor<boolean>;
+  /** Resolves even if the request fails; the failure is available as `error`. */
   refresh: () => Promise<void>;
 };
 

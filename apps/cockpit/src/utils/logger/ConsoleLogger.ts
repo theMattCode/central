@@ -173,7 +173,8 @@ function formatLogLine(record: LogRecord): string {
   return `${timestamp} ${level} | ${scope} | ${record.event}\n    context: ${toContextFragment(record.context)}${record.error ? `\n    error: ${toErrorFragment(record.error)}` : ''}`;
 }
 
-function toLogValue(value: unknown): LogValue {
+/** `ancestors` are the objects that contain the value; errors of Node can have a cause that contains itself. */
+function toLogValue(value: unknown, ancestors: readonly unknown[] = []): LogValue {
   if (
     value === null ||
     value === undefined ||
@@ -184,12 +185,17 @@ function toLogValue(value: unknown): LogValue {
     return value;
   }
 
+  if (ancestors.includes(value)) {
+    return '[Circular]';
+  }
+  const path = [...ancestors, value];
+
   if (Array.isArray(value)) {
-    return value.map((item) => toLogValue(item));
+    return value.map((item) => toLogValue(item, path));
   }
 
   if (isPlainObject(value)) {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toLogValue(item)]));
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toLogValue(item, path)]));
   }
 
   return String(value);

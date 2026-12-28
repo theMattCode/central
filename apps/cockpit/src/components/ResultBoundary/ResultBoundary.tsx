@@ -1,11 +1,14 @@
-import { Errored, Show, type ParentProps } from 'solid-js';
+import { Errored, Show, type Accessor, type ParentProps } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 
 type ResultBoundaryProps = ParentProps<{
   /** Error of the async result the children read, see `toAsyncResult`. */
   error: Error | undefined;
-  /** `reset` renders the children again after they threw. */
-  fallback: (error: unknown, reset: () => void) => JSX.Element;
+  /**
+   * Call `error` inside of the JSX: the fallback is rendered once and stays while one error replaces another.
+   * `reset` renders the children again after they threw.
+   */
+  fallback: (error: Accessor<unknown>, reset: () => void) => JSX.Element;
 }>;
 
 /**
@@ -16,9 +19,9 @@ type ResultBoundaryProps = ParentProps<{
  */
 export function ResultBoundary(props: ResultBoundaryProps) {
   return (
-    <Errored fallback={(error, reset) => props.fallback(error(), reset)}>
+    <Errored fallback={(error, reset) => props.fallback(error, reset)}>
       <Show when={props.error} fallback={props.children}>
-        {(error) => props.fallback(error(), () => {})}
+        {(error) => props.fallback(error, () => {})}
       </Show>
     </Errored>
   );

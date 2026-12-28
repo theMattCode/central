@@ -30,9 +30,11 @@ const WORKING_WEATHER: WeatherData = {
 describe('WeatherWidget on the server', () => {
   afterEach(() => {
     vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('renders the error state of a failed request next to a working widget', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     let resolveWeather: (weather: WeatherData) => void = () => {};
     vi.mocked(fetchWeatherData)
       .mockRejectedValueOnce(new Error('Open-Meteo is overloaded'))
@@ -52,5 +54,8 @@ describe('WeatherWidget on the server', () => {
     expect(html).toContain('Open-Meteo is overloaded</span>');
     expect(html).toContain('Retry');
     expect(html).toContain('20.0 °C');
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/weather-refresh-failed[^]*"id":"failing"[^]*Open-Meteo is overloaded/),
+    );
   });
 });

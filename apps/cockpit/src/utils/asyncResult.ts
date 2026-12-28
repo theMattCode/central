@@ -1,3 +1,5 @@
+import { toErrorMessage } from '@/utils/formatting.ts';
+
 /** Outcome of an async request as a value, so a failure does not reject. */
 export type AsyncResult<T> = { value: T; error: undefined } | { value: undefined; error: Error };
 
@@ -6,8 +8,11 @@ export type AsyncResult<T> = { value: T; error: undefined } | { value: undefined
  * Solid's stream renderer attaches its handlers to the source's promise only once the shell is ready, so a request that
  * fails earlier is an unhandled rejection and terminates the server process.
  *
- * Throw the error with {@link unwrapResult} where the data is read. The boundaries have to be nested as
- * `<Loading><Errored>…</Errored></Loading>`: an error that reaches `Loading` rejects its stream fragment the same way.
+ * Render the result with `ResultBoundary` inside of `Loading`: an error that reaches `Loading` rejects its stream
+ * fragment the same way.
+ *
+ * The result is serialized into the page for hydration, so its error only carries the message. `onError` receives the
+ * original error for logging. If it throws, the result still does not reject.
  */
 export async function toAsyncResult<T>(
   request: () => Promise<T>,
@@ -16,8 +21,12 @@ export async function toAsyncResult<T>(
   try {
     return { value: await request(), error: undefined };
   } catch (error) {
-    onError(error);
-    return { value: undefined, error: error instanceof Error ? error : new Error(String(error)) };
+    try {
+      onError(error);
+    } catch (reportingError) {
+      console.error(reportingError);
+    }
+    return { value: undefined, error: new Error(toErrorMessage(error)) };
   }
 }
 

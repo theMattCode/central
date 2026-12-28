@@ -41,7 +41,10 @@ export function AccountsPage() {
       </Section>
       <Show when={actionError()}>{(message) => <ErrorMessage message={message()} />}</Show>
       <Loading fallback={<p class="text-sm text-(--color-txt-sec)">Loading accounts...</p>}>
-        <ResultBoundary error={accounts.error()} fallback={(error) => <ErrorMessage message={toErrorMessage(error)} />}>
+        <ResultBoundary
+          error={accounts.error()}
+          fallback={(error) => <ErrorMessage message={toErrorMessage(error())} />}
+        >
           <SortableAccountList
             accounts={activeAccounts()}
             emptyMessage={archivedAccounts().length > 0 ? 'No active accounts.' : 'No accounts yet.'}

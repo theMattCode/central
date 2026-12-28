@@ -8,11 +8,16 @@ export interface AccountsData {
   accounts: FinancialAccount[];
 }
 
+/**
+ * The mutations reject if the write fails. If only the following refresh fails, they resolve and the failure is available
+ * as `error`.
+ */
 export interface AccountsResource {
   archive: (id: string) => Promise<void>;
   create: (input: FinancialAccountInput) => Promise<void>;
   /** Reading a property throws the error of a failed request. */
   data: Store<AccountsData>;
+  /** Error of the latest request for the accounts. */
   error: Accessor<Error | undefined>;
   /** Shows the new order of the active accounts right away; it snaps back if the backend rejects it. */
   reorder: (accountIds: string[]) => Promise<void>;

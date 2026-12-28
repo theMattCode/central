@@ -100,6 +100,55 @@ describe('AccountsPage', () => {
     getAccountsMock.mockResolvedValue([]);
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows the accounts again once a request succeeds after a failed one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const created = createAccount({ id: 'giro', name: 'Girokonto' });
+    getAccountsMock.mockRejectedValueOnce(new Error('accounts failed')).mockResolvedValue([created]);
+    createAccountMock.mockResolvedValue(created);
+    render(() => <AccountsPage />, { wrapper: TestWrapper });
+    expect(await screen.findByText('accounts failed')).toBeDefined();
+
+    await user.type(screen.getByLabelText('Name'), 'Girokonto');
+    await user.click(screen.getByRole('button', { name: 'Add account' }));
+
+    expect(await screen.findByText('Girokonto')).toBeDefined();
+    expect(screen.queryByText('accounts failed')).toBeNull();
+    expect(createAccountMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats an account as saved if only the following refresh fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const giro = createAccount({ id: 'giro', name: 'Girokonto' });
+    const cash = createAccount({ id: 'cash', name: 'Bargeld' });
+    getAccountsMock
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('refresh failed'))
+      .mockResolvedValue([giro, cash]);
+    createAccountMock.mockResolvedValue(giro);
+    render(() => <AccountsPage />, { wrapper: TestWrapper });
+    expect(await screen.findByText('No accounts yet.')).toBeDefined();
+    const name = screen.getByLabelText<HTMLInputElement>('Name');
+
+    await user.type(name, 'Girokonto');
+    await user.click(screen.getByRole('button', { name: 'Add account' }));
+
+    expect(await screen.findByText('refresh failed')).toBeDefined();
+    await waitFor(() => expect(name.value).toBe(''));
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+    await user.type(name, 'Bargeld');
+    await user.click(screen.getByRole('button', { name: 'Add account' }));
+
+    expect(await screen.findByText('Girokonto')).toBeDefined();
+    expect(screen.getByText('Bargeld')).toBeDefined();
+    expect(screen.queryByText('refresh failed')).toBeNull();
+    expect(createAccountMock).toHaveBeenCalledTimes(2);
+  });
+
   it('lists accounts with their type and currency', async () => {
     getAccountsMock.mockResolvedValue([
       createAccount({ id: 'giro', name: 'Girokonto', accountType: 'bank' }),
@@ -344,10 +393,6 @@ describe('AccountsPage', () => {
         const top = Array.from(item.parentElement.children).indexOf(item) * 50;
         return { x: 0, y: top, top, left: 0, right: 300, bottom: top + 40, width: 300, height: 40, toJSON: () => ({}) };
       });
-    });
-
-    afterEach(() => {
-      vi.restoreAllMocks();
     });
 
     function activeNames() {

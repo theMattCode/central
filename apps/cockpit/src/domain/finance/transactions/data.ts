@@ -24,14 +24,20 @@ export interface TransactionsData {
   transactions: Transaction[];
 }
 
+/**
+ * The mutations reject if the write fails. If only the following refresh fails, they resolve and the failure is available
+ * as `error`.
+ */
 export interface TransactionsResource {
   create: (input: TransactionInput) => Promise<void>;
   /** Reading a property throws the error of a failed request. */
   data: Store<TransactionsData>;
   delete: (transaction: Transaction) => Promise<void>;
+  /** Error of the latest request for the transactions. */
   error: Accessor<Error | undefined>;
   isMutating: Accessor<boolean>;
   isRefreshing: Accessor<boolean>;
+  /** Resolves even if the request fails; the failure is available as `error`. */
   reload: () => Promise<void>;
   update: (id: string, input: TransactionInput) => Promise<void>;
 }

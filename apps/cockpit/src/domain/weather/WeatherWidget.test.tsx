@@ -46,6 +46,19 @@ describe('WeatherWidget', () => {
     expect(fetchWeatherData).toHaveBeenCalledTimes(2);
   });
 
+  it('shows the latest error if the retry fails differently', async () => {
+    vi.mocked(fetchWeatherData)
+      .mockRejectedValueOnce(new Error('first failure'))
+      .mockRejectedValueOnce(new Error('second failure'));
+    render(() => <WeatherWidget location={LOCATION} />);
+    expect(await screen.findByText('first failure')).toBeDefined();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('second failure')).toBeDefined();
+    expect(screen.queryByText('first failure')).toBeNull();
+  });
+
   it('shows the error of a failed refresh and recovers on retry', async () => {
     vi.mocked(fetchWeatherData)
       .mockResolvedValueOnce(WEATHER)

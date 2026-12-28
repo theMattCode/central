@@ -104,7 +104,7 @@ export function Transactions() {
         <ResultBoundary
           error={transactions.error()}
           fallback={(error, reset) => (
-            <TransactionsError error={error} onRetry={() => void transactions.reload().then(reset)} />
+            <TransactionsError error={error()} onRetry={() => void transactions.reload().then(reset)} />
           )}
         >
           <SummaryStrip summary={transactions.data.summary} />
@@ -229,7 +229,7 @@ function TransactionForm(props: TransactionFormProps) {
               fallback={(error) => (
                 <AccountPicker
                   accounts={null}
-                  error={toErrorMessage(error)}
+                  error={toErrorMessage(error())}
                   currencyCode={TRANSACTION_CURRENCY_CODE}
                   value=""
                   onChange={() => {}}

@@ -16,7 +16,7 @@ export function WeatherWidget(props: WeatherWidgetProps) {
     <Loading fallback={<Skeleton />} on={props.location.id}>
       <ResultBoundary
         error={weather.error()}
-        fallback={(error, reset) => <WeatherError error={error} onRetry={() => void weather.refresh().then(reset)} />}
+        fallback={(error, reset) => <WeatherError error={error()} onRetry={() => void weather.refresh().then(reset)} />}
       >
         <WeatherWidgetContent
           location={props.location}
