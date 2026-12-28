@@ -122,6 +122,11 @@ describe('Transactions', () => {
       const amount = screen.getByLabelText<HTMLInputElement>('Amount');
       expect(amount.matches(':disabled')).toBe(true);
       expect(screen.getByLabelText('Account').matches(':disabled')).toBe(true);
+      // Browsers take the focus from a disabled field. jsdom does not, not even with `blur()`, so move it away.
+      const editButton = screen.getAllByRole('button', { name: 'Edit transaction' })[0];
+      editButton.focus();
+      editButton.blur();
+      expect(document.activeElement).toBe(document.body);
 
       finishSaving();
 
