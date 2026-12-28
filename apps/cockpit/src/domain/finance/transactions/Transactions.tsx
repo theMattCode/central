@@ -9,7 +9,7 @@ import {
 } from 'solid-icons/md';
 import { Button } from '@/components/Button/Button.tsx';
 import { ButtonGroup, type Option as ButtonGroupOption } from '@/components/ButtonGroup/ButtonGroup.tsx';
-import { toErrorMessage } from '@/utils/formatting.ts';
+import { toErrorMessage } from '@/utils/errors.ts';
 import {
   createEmptyTransactionFormState,
   toCashTransactionInput,

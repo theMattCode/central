@@ -11,7 +11,7 @@ import {
   type FinancialAccountInput,
   type FinancialAccountType,
 } from '@/domain/finance/accounts/model.ts';
-import { toErrorMessage } from '@/utils/formatting.ts';
+import { toErrorMessage } from '@/utils/errors.ts';
 
 type Props = {
   /** Accessible name of the form. */

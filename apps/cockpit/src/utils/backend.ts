@@ -1,4 +1,4 @@
-import { toErrorMessage } from '@/utils/formatting.ts';
+import { toErrorMessage } from '@/utils/errors.ts';
 
 const DEFAULT_BACKEND_BASE_URL = 'http://localhost:3010';
 

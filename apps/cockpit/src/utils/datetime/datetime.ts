@@ -39,12 +39,6 @@ export function getCurrentMonthRange(timeZone: string): IsoDateRange {
   return { from: `${today.slice(0, 7)}-01`, to: today };
 }
 
-export function formatIsoHour(timeIso: string): string {
-  const timeToken = timeIso.split('T')[1];
-
-  return timeToken?.slice(0, 5) ?? timeIso;
-}
-
 const FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {
   weekday: 'long',
   day: '2-digit',
