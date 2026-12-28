@@ -2,6 +2,9 @@ FROM node:24-alpine AS base
 ENV PNPM_HOME='/pnpm'
 ENV PATH="$PNPM_HOME:$PATH"
 
+# Server rendering uses the local date, e.g. for the current month; it must match the browser's.
+ENV TZ=Europe/Berlin
+
 RUN corepack enable
 
 WORKDIR /workspace
@@ -51,6 +54,8 @@ RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
 FROM node:24-alpine AS prod
 ARG SENTRY_RELEASE=
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
+# Server rendering uses the local date, e.g. for the current month; it must match the browser's.
+ENV TZ=Europe/Berlin
 WORKDIR /workspace/apps/cockpit
 
 COPY --from=build /workspace/cockpit-deploy/node_modules ./node_modules

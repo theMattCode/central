@@ -1,12 +1,11 @@
 import { createStore } from 'solid-js';
-import type { IsoDate, IsoDateRange } from '@/utils/datetime.ts';
+import { getCurrentLocalDate, getCurrentLocalMonth, type IsoDate, type IsoDateRange } from '@/utils/datetime.ts';
 
+/** Starts with the current month up to today, both in local time. */
 export function useDateRange() {
-  const today = new Date();
-  const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
   const [dateRange, setDateRange] = createStore<IsoDateRange>({
-    from: firstOfMonth.toISOString().split('T')[0],
-    to: today.toISOString().split('T')[0],
+    from: `${getCurrentLocalMonth()}-01`,
+    to: getCurrentLocalDate(),
   });
 
   const onFromChanged = (from: IsoDate) => setDateRange((range) => void (range.from = from));
