@@ -165,7 +165,7 @@ describe('AccountsPage', () => {
 
     const list = await screen.findByRole('list', { name: 'Accounts' });
     const items = within(list).getAllByRole('listitem');
-    expect(items.map((item) => item.textContent)).toEqual(['GirokontoBank–EUR', 'DepotInvestment–USD']);
+    expect(items.map((item) => item.textContent)).toEqual(['GirokontoBank · EUR–', 'DepotInvestment · USD–']);
   });
 
   it('shows an empty state when there are no accounts', async () => {
@@ -302,7 +302,7 @@ describe('AccountsPage', () => {
       within(active)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['GirokontoBank–EUR']);
+    ).toEqual(['GirokontoBank · EUR–']);
     const toggle = screen.getByRole('button', { name: 'Archived (1)' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('list', { name: 'Archived accounts' })).toBeNull();
@@ -314,7 +314,7 @@ describe('AccountsPage', () => {
       within(archived)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['Old walletCash–EUR']);
+    ).toEqual(['Old walletCash · EUR–']);
     expect(within(archived).queryByRole('button', { name: 'Edit Old wallet' })).toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
@@ -477,7 +477,22 @@ describe('AccountsPage', () => {
       expect(date.required).toBe(true);
     });
 
+    it('saves the shown date if the page stays open past midnight', async () => {
+      createAccountMock.mockResolvedValue(createAccount({ id: 'giro', name: 'Girokonto' }));
+      render(() => <AccountsPage />, { wrapper: TestWrapper });
+      await user.type(screen.getByLabelText('Name'), 'Girokonto');
+      await user.type(screen.getByLabelText('Opening balance'), '1');
+
+      vi.setSystemTime(new Date('2026-12-28T23:30:00Z'));
+      const shownDate = screen.getByLabelText<HTMLInputElement>('Opening date').value;
+      await user.click(screen.getByRole('button', { name: 'Add account' }));
+
+      expect(shownDate).toBe('2026-12-28');
+      expect(createAccountMock.mock.calls[0][0].openingBalance?.date).toBe(shownDate);
+    });
+
     it('changes and shows a stored opening balance', async () => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
       const giro = createAccount({
         id: 'giro',
         name: 'Girokonto',
@@ -547,7 +562,11 @@ describe('AccountsPage', () => {
       expect(getAccountsMock.mock.calls.map(([date]) => date)).toEqual(['2026-12-28']);
     });
 
-    it('shows balances with a forecast only if there is one', async () => {
+    it.each([
+      ['de-DE', ['1.000,00 €31.12.2026: -800,00 €', '10,00 $', '5,00 €']],
+      ['en-US', ['€1,000.00Dec 31, 2026: -€800.00', '$10.00', '€5.00']],
+    ])('shows balances with a forecast only if there is one in %s', async (locale, [giro, dollars, old]) => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue(locale);
       const money = (amount: string, currencyCode = 'EUR') => ({ amount, currencyCode });
       getAccountsMock.mockResolvedValue([
         createAccount({
@@ -576,14 +595,10 @@ describe('AccountsPage', () => {
           .getAllByRole('listitem')
           .map((item) => item.textContent?.replaceAll('\u00a0', ' '));
       await screen.findByRole('list', { name: 'Accounts' });
-      expect(texts('Accounts')).toEqual([
-        'GiroBank1.000,00 €Forecast 2026-12-31: -800,00 €EUR',
-        'DollarsBank10,00 $USD',
-        'NewBank–EUR',
-      ]);
+      expect(texts('Accounts')).toEqual([`GiroBank · EUR${giro}`, `DollarsBank · USD${dollars}`, 'NewBank · EUR–']);
 
       await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
-      expect(texts('Archived accounts')).toEqual(['OldBank5,00 €EUR']);
+      expect(texts('Archived accounts')).toEqual([`OldBank · EUR${old}`]);
     });
   });
 
@@ -636,7 +651,7 @@ describe('AccountsPage', () => {
       await user.keyboard(' ');
 
       await waitFor(() => expect(reorderAccountsMock).toHaveBeenCalledWith(['b', 'a', 'c']));
-      expect(activeNames()).toEqual(['BBank–EUR', 'ABank–EUR', 'CBank–EUR']);
+      expect(activeNames()).toEqual(['BBank · EUR–', 'ABank · EUR–', 'CBank · EUR–']);
     });
 
     it('snaps back and shows the error when saving the order fails', async () => {
@@ -656,7 +671,7 @@ describe('AccountsPage', () => {
         'textContent',
         'Field accountIds must contain every active financial account exactly once',
       );
-      expect(activeNames()).toEqual(['ABank–EUR', 'BBank–EUR', 'CBank–EUR']);
+      expect(activeNames()).toEqual(['ABank · EUR–', 'BBank · EUR–', 'CBank · EUR–']);
     });
 
     it('does not offer reordering for archived accounts', async () => {

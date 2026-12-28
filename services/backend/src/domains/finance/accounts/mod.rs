@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domains::finance::balances::AccountBalance;
 use crate::domains::finance::model::{
-    clean_required_text, format_amount_minor_units, parse_signed_minor_units,
+    clean_required_text, format_amount_minor_units, parse_iso_date, parse_signed_minor_units,
 };
 use crate::error::ApiError;
 
@@ -252,13 +252,6 @@ fn parse_currency_code(input: Option<String>) -> Result<String, ApiError> {
     }
 
     Ok(value)
-}
-
-/// Accepts only four-digit years, which chrono alone does not enforce.
-fn parse_iso_date(value: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(value, "%Y-%m-%d")
-        .ok()
-        .filter(|date| date.to_string() == value)
 }
 
 #[async_trait::async_trait]

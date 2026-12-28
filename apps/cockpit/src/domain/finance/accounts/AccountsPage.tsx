@@ -14,7 +14,8 @@ import { toErrorMessage } from '@/utils/errors.ts';
 
 export function AccountsPage() {
   const timeZone = useTimeZone();
-  const today = () => getCurrentDate(timeZone());
+  // A memo, so the forms submit the date they show even if the page stays open past midnight.
+  const today = createMemo(() => getCurrentDate(timeZone()));
   const accounts = useAccounts(timeZone);
   const [actionError, setActionError] = createSignal<string | null>(null);
   const [isChangingStatus, setIsChangingStatus] = createSignal(false);

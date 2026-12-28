@@ -55,19 +55,23 @@ const fetchTransactions = createServerFn({ method: 'GET' })
   .validator(validateTransactionsParameters)
   .handler(async ({ data }) => requestTransactions(data.from, data.to));
 
-function validateBalanceDate(input: unknown): IsoDate {
+export function validateBalanceDate(input: unknown): IsoDate {
   if (!isIsoDate(input)) {
     throw new Error('Invalid balance date.');
   }
   return input;
 }
 
+export function getAccountsListURL(date: IsoDate): URL {
+  const url = getAccountsURL();
+  url.searchParams.set('date', date);
+  return url;
+}
+
 const fetchAccounts = createServerFn({ method: 'GET' })
   .validator(validateBalanceDate)
   .handler(async ({ data }) => {
-    const url = getAccountsURL();
-    url.searchParams.set('date', data);
-    const response = await fetchJson<{ accounts: FinancialAccountWithBalance[] }>(url);
+    const response = await fetchJson<{ accounts: FinancialAccountWithBalance[] }>(getAccountsListURL(data));
     return response.accounts;
   });
 

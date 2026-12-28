@@ -11,9 +11,9 @@ export function toDecimalString(amount: string): string {
   return amount.trim().replace(',', '.');
 }
 
-/** Formats an amount in German, e.g. `-1.234,50 €`. All currencies have two decimal places, like in the backend. */
-export function formatMoney(money: MoneyAmount): string {
-  return Number.parseFloat(money.amount).toLocaleString('de-DE', {
+/** Formats an amount in the given locale, e.g. `-1.234,50 €` in German. All currencies have two decimal places, like in the backend. */
+export function formatMoney(money: MoneyAmount, locale: string): string {
+  return Number.parseFloat(money.amount).toLocaleString(locale, {
     style: 'currency',
     currency: money.currencyCode,
     minimumFractionDigits: 2,

@@ -36,16 +36,17 @@ export function ArchivedAccounts(props: Props) {
         <ul aria-label="Archived accounts" class="w-full flex flex-col divide-y divide-(--color-section-border)">
           <For each={props.accounts}>
             {(account) => (
-              <li class="flex flex-wrap items-center gap-3 py-2 opacity-70">
-                <AccountSummary account={account} />
-                <Button
-                  type="button"
-                  aria-label={`Restore ${account.name}`}
-                  title="Restore"
-                  icon={RestoreIcon}
-                  disabled={props.isChangingStatus}
-                  onClick={() => props.onRestore(account)}
-                />
+              <li class="flex py-2 opacity-70">
+                <AccountSummary account={account}>
+                  <Button
+                    type="button"
+                    aria-label={`Restore ${account.name}`}
+                    title="Restore"
+                    icon={RestoreIcon}
+                    disabled={props.isChangingStatus}
+                    onClick={() => props.onRestore(account)}
+                  />
+                </AccountSummary>
               </li>
             )}
           </For>

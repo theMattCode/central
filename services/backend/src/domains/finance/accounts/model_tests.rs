@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{NaiveDate, Utc};
 
 use super::{
     FinancialAccountInput, FinancialAccountOrderInput, FinancialAccountType,
@@ -270,4 +270,15 @@ fn accounts_query_rejects_malformed_dates() {
         .into_date()
         .expect_err(date);
     }
+}
+
+#[test]
+fn accounts_query_without_a_date_uses_the_current_utc_date() {
+    let before = Utc::now().date_naive();
+    let date = FinancialAccountsQueryInput { date: None }
+        .into_date()
+        .expect("default date");
+    let after = Utc::now().date_naive();
+
+    assert!(date == before || date == after, "{date}");
 }

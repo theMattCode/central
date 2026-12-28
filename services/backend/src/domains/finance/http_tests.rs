@@ -514,7 +514,7 @@ async fn create_financial_account_with_invalid_input_returns_bad_request() {
     let base_url = spawn_http_server(test_context()).await;
     let client = reqwest::Client::new();
 
-    for body in [
+    let bodies = [
         serde_json::json!({ "name": "", "accountType": "cash", "primaryCurrencyCode": "EUR" }),
         serde_json::json!({ "name": "Wallet", "accountType": "savings", "primaryCurrencyCode": "EUR" }),
         serde_json::json!({ "name": "Wallet", "accountType": "cash", "primaryCurrencyCode": "eur" }),
@@ -526,7 +526,14 @@ async fn create_financial_account_with_invalid_input_returns_bad_request() {
             "name": "Wallet", "accountType": "cash", "primaryCurrencyCode": "EUR",
             "openingBalance": { "amount": "1.50" }
         }),
-    ] {
+    ];
+    for (body, field) in bodies.into_iter().zip([
+        "name",
+        "accountType",
+        "primaryCurrencyCode",
+        "openingBalance.amount",
+        "openingBalance.date",
+    ]) {
         let response = client
             .post(format!("{base_url}/api/v1/finance/accounts"))
             .json(&body)
@@ -537,7 +544,19 @@ async fn create_financial_account_with_invalid_input_returns_bad_request() {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
         let payload: serde_json::Value = response.json().await.expect("json payload");
         assert_eq!(payload["error"]["code"], "bad_request", "{body}");
+        let message = payload["error"]["message"].as_str().expect("message");
+        assert!(message.contains(field), "{body} gave {message}");
     }
+
+    let list: serde_json::Value = client
+        .get(format!("{base_url}/api/v1/finance/accounts"))
+        .send()
+        .await
+        .expect("list accounts")
+        .json()
+        .await
+        .expect("json payload");
+    assert_eq!(list, serde_json::json!({ "accounts": [] }));
 }
 
 async fn create_test_account(client: &reqwest::Client, base_url: &str) -> serde_json::Value {

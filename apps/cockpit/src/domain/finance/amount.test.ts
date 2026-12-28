@@ -21,11 +21,12 @@ describe('toDecimalString', () => {
 
 describe('formatMoney', () => {
   it.each([
-    [{ amount: '-1234.50', currencyCode: 'EUR' }, '-1.234,50 €'],
-    [{ amount: '10.00', currencyCode: 'USD' }, '10,00 $'],
+    [{ amount: '-1234.50', currencyCode: 'EUR' }, 'de-DE', '-1.234,50 €'],
+    [{ amount: '-1234.50', currencyCode: 'EUR' }, 'en-US', '-€1,234.50'],
+    [{ amount: '10.00', currencyCode: 'USD' }, 'de-DE', '10,00 $'],
     // The backend stores two decimal places for every currency.
-    [{ amount: '10.25', currencyCode: 'JPY' }, '10,25 ¥'],
-  ])('formats %o as %s', (money, formatted) => {
-    expect(formatMoney(money).replaceAll('\u00a0', ' ')).toBe(formatted);
+    [{ amount: '10.25', currencyCode: 'JPY' }, 'de-DE', '10,25 ¥'],
+  ])('formats %o in %s as %s', (money, locale, formatted) => {
+    expect(formatMoney(money, locale).replaceAll('\u00a0', ' ')).toBe(formatted);
   });
 });

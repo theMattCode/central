@@ -62,8 +62,7 @@ export function SortableAccountList(props: Props) {
                 <Show
                   when={editingAccountId() === account.id}
                   fallback={
-                    <>
-                      <AccountSummary account={account} />
+                    <AccountSummary account={account}>
                       <Button
                         type="button"
                         aria-label={`Edit ${account.name}`}
@@ -79,7 +78,7 @@ export function SortableAccountList(props: Props) {
                         disabled={props.isChangingStatus}
                         onClick={() => props.onArchive(account)}
                       />
-                    </>
+                    </AccountSummary>
                   }
                 >
                   <AccountEditor
@@ -189,7 +188,7 @@ function SortableAccountItem(props: SortableAccountItemProps) {
   return (
     <li
       ref={(element) => (sortable.element = element)}
-      class={['flex flex-wrap items-center gap-3 py-2', { 'relative z-10 opacity-80 bg-(--color-bg)': isDragging() }]}
+      class={['flex items-start gap-3 py-2', { 'relative z-10 opacity-80 bg-(--color-bg)': isDragging() }]}
     >
       <Show when={!props.editing}>
         <button

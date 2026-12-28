@@ -63,6 +63,18 @@ fn date_range_query_rejects_invalid_format() {
 }
 
 #[test]
+fn date_range_query_rejects_abbreviated_dates() {
+    let error = TransactionsQueryInput {
+        from: Some("26-5-1".to_string()),
+        to: Some("2026-05-31".to_string()),
+    }
+    .into_transactions_query()
+    .expect_err("abbreviated date rejected");
+
+    assert_eq!(error.code(), "bad_request");
+}
+
+#[test]
 fn transaction_input_parses_amount_to_minor_units() {
     let draft = TransactionInput {
         direction: Some(TransactionDirection::Expense),

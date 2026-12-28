@@ -188,11 +188,18 @@ fn required_iso_date(input: Option<String>, field: &str) -> Result<NaiveDate, Ap
             ApiError::BadRequest(format!("Missing required query parameter: {field}"))
         })?;
 
-    NaiveDate::parse_from_str(&value, "%Y-%m-%d").map_err(|_| {
+    parse_iso_date(&value).ok_or_else(|| {
         ApiError::BadRequest(format!(
             "Query parameter {field} must be formatted as YYYY-MM-DD"
         ))
     })
+}
+
+/// Accepts only the exact form `YYYY-MM-DD`; chrono alone also accepts shorter and longer years.
+pub(in crate::domains::finance) fn parse_iso_date(value: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        .ok()
+        .filter(|date| date.to_string() == value)
 }
 
 pub(in crate::domains::finance) fn clean_required_text(
