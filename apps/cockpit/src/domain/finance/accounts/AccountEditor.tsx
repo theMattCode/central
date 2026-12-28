@@ -1,4 +1,4 @@
-import { createSignal, createStore, For, Show, untrack } from 'solid-js';
+import { createSignal, createStore, flush, For, Show, untrack } from 'solid-js';
 import type { IconTypes } from 'solid-icons';
 import { MdFillClose as CancelIcon } from 'solid-icons/md';
 import { Button } from '@/components/Button/Button.tsx';
@@ -39,8 +39,11 @@ export function AccountEditor(props: Props) {
     setForm((current) => void Object.assign(current, patch));
 
   const submit = async () => {
+    if (isSubmitting()) return;
     setError(null);
     setIsSubmitting(true);
+    // Without this, Solid holds the writes back until the action started by `onSubmit` is done.
+    flush();
 
     try {
       await props.onSubmit({

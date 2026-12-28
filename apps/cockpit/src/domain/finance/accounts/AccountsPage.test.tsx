@@ -365,6 +365,59 @@ describe('AccountsPage', () => {
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Financial account giro was not found');
   });
 
+  it('creates an account only once when the form is submitted twice', async () => {
+    const created = createAccount({ id: 'giro', name: 'Girokonto' });
+    let resolveCreate: (account: FinancialAccount) => void = () => {};
+    createAccountMock.mockReturnValue(new Promise((resolve) => (resolveCreate = resolve)));
+    getAccountsMock.mockResolvedValueOnce([]).mockResolvedValue([created]);
+    render(() => <AccountsPage />, { wrapper: TestWrapper });
+    await screen.findByText('No accounts yet.');
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Add account' });
+
+    await user.type(screen.getByLabelText('Name'), 'Girokonto{Enter}{Enter}');
+
+    expect(createAccountMock).toHaveBeenCalledTimes(1);
+    expect(submit.disabled).toBe(true);
+
+    resolveCreate(created);
+
+    expect(await screen.findByText('Girokonto')).toBeDefined();
+    await waitFor(() => expect(submit.disabled).toBe(false));
+  });
+
+  it('archives an account only once on a double click', async () => {
+    const giro = createAccount({ id: 'giro', name: 'Girokonto' });
+    let rejectArchive: (error: Error) => void = () => {};
+    archiveAccountMock.mockReturnValue(new Promise((_, reject) => (rejectArchive = reject)));
+    getAccountsMock.mockResolvedValue([giro]);
+    render(() => <AccountsPage />, { wrapper: TestWrapper });
+    const archive = await screen.findByRole<HTMLButtonElement>('button', { name: 'Archive Girokonto' });
+
+    await user.dblClick(archive);
+
+    expect(archiveAccountMock).toHaveBeenCalledTimes(1);
+    expect(archive.disabled).toBe(true);
+
+    rejectArchive(new Error('archive failed'));
+
+    expect(await screen.findByText('archive failed')).toBeDefined();
+    await waitFor(() => expect(archive.disabled).toBe(false));
+  });
+
+  it('restores an account only once on a double click', async () => {
+    const old = createAccount({ id: 'old', name: 'Old wallet', status: 'archived' });
+    restoreAccountMock.mockReturnValue(new Promise(() => {}));
+    getAccountsMock.mockResolvedValue([old]);
+    render(() => <AccountsPage />, { wrapper: TestWrapper });
+    await user.click(await screen.findByRole('button', { name: 'Archived (1)' }));
+    const restore = screen.getByRole<HTMLButtonElement>('button', { name: 'Restore Old wallet' });
+
+    await user.dblClick(restore);
+
+    expect(restoreAccountMock).toHaveBeenCalledTimes(1);
+    expect(restore.disabled).toBe(true);
+  });
+
   describe('reordering', () => {
     const accounts = [
       createAccount({ id: 'a', name: 'A', displayOrder: 0 }),

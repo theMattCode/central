@@ -12,6 +12,8 @@ import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
 
 type Props = {
   accounts: FinancialAccount[];
+  /** Disables the buttons that archive or restore an account. */
+  isChangingStatus: boolean;
   onRestore: (account: FinancialAccount) => void;
 };
 
@@ -41,6 +43,7 @@ export function ArchivedAccounts(props: Props) {
                   aria-label={`Restore ${account.name}`}
                   title="Restore"
                   icon={RestoreIcon}
+                  disabled={props.isChangingStatus}
                   onClick={() => props.onRestore(account)}
                 />
               </li>

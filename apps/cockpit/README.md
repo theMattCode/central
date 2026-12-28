@@ -8,6 +8,9 @@ Cockpit code follows SolidJS 2 semantics: JSX props stay reactive, stores use dr
 through derived stores and `Loading`/`Errored` boundaries, mutations use actions with optimistic state, effects
 separate tracked computation from imperative work, and component lifecycle cleanup uses `onSettled`.
 
+Solid holds back signal writes made together with an action until the action is done. State that must show right away,
+like a disabled submit button, needs `createOptimistic` inside of the action or a `flush()` before the action starts.
+
 Async sources that are read during server rendering must not reject: Solid's stream renderer attaches its promise
 handlers late, so a request that fails early would terminate the server process. Wrap the request in `toAsyncResult`
 (`src/utils/asyncResult.ts`) and render it as `<Loading><ResultBoundary error={…}>…</ResultBoundary></Loading>`, with the
