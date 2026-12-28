@@ -15,6 +15,8 @@ import {
   deleteCashTransaction,
   updateCashTransaction,
 } from '@/domain/finance/transactions/api.ts';
+import { getLogger } from '@/domain/finance/log.ts';
+import { toAsyncResult, unwrapResult, type AsyncResult } from '@/utils/asyncResult.ts';
 
 export interface TransactionsData {
   categories: string[];
@@ -22,12 +24,20 @@ export interface TransactionsData {
   transactions: Transaction[];
 }
 
+/**
+ * The mutations reject if the write fails. If only the following refresh fails, they resolve and the failure is available
+ * as `error`.
+ */
 export interface TransactionsResource {
   create: (input: TransactionInput) => Promise<void>;
+  /** Reading a property throws the error of a failed request. */
   data: Store<TransactionsData>;
   delete: (transaction: Transaction) => Promise<void>;
+  /** Error of the latest request for the transactions. */
+  error: Accessor<Error | undefined>;
   isMutating: Accessor<boolean>;
   isRefreshing: Accessor<boolean>;
+  /** Resolves even if the request fails; the failure is available as `error`. */
   reload: () => Promise<void>;
   update: (id: string, input: TransactionInput) => Promise<void>;
 }
@@ -42,28 +52,49 @@ const EMPTY_SUMMARY: Summary = {
 
 export function useTransactions(dateRange: TransactionsProps): TransactionsResource {
   const financeClient = useFinanceClient();
-  const [data, setData] = createOptimisticStore<TransactionsData>(
-    async () => {
-      const response = await financeClient.getTransactions({ from: dateRange.from, to: dateRange.to });
-      return {
-        transactions: response.transactions,
-        summary: response.summary,
-        categories: extractCategories(response.transactions),
-      };
+  const [result, setResult] = createOptimisticStore<AsyncResult<TransactionsData>>(
+    () => {
+      const range = { from: dateRange.from, to: dateRange.to };
+      return toAsyncResult(
+        async () => {
+          const response = await financeClient.getTransactions(range);
+          return {
+            transactions: response.transactions,
+            summary: response.summary,
+            categories: extractCategories(response.transactions),
+          };
+        },
+        (error) => getLogger().error('transactions-refresh-failed', range, error),
+      );
     },
-    { transactions: [], summary: EMPTY_SUMMARY, categories: [] },
+    { value: { transactions: [], summary: EMPTY_SUMMARY, categories: [] }, error: undefined },
     { name: 'transactions' },
   );
+  const data: Store<TransactionsData> = {
+    get categories() {
+      return unwrapResult(result).categories;
+    },
+    get summary() {
+      return unwrapResult(result).summary;
+    },
+    get transactions() {
+      return unwrapResult(result).transactions;
+    },
+  };
+  const setData = (change: (current: TransactionsData) => void) =>
+    setResult((current) => {
+      if (current.value) change(current.value);
+    });
   const [isMutating, setIsMutating] = createOptimistic(false);
 
   const reload = action(function* () {
-    affects(data);
-    yield refresh(data);
+    affects(result);
+    yield refresh(result);
   });
 
   const create = action(function* (input: TransactionInput) {
     setIsMutating(true);
-    affects(data);
+    affects(result);
     const now = new Date().toISOString();
     const optimisticTransaction: Transaction = {
       ...input,
@@ -79,12 +110,12 @@ export function useTransactions(dateRange: TransactionsProps): TransactionsResou
       updateDerivedData(current);
     });
     yield createCashTransaction({ data: input });
-    yield refresh(data);
+    yield refresh(result);
   });
 
   const update = action(function* (id: string, input: TransactionInput) {
     setIsMutating(true);
-    affects(data);
+    affects(result);
     setData((current) => {
       const index = current.transactions.findIndex((transaction) => transaction.id === id);
       if (index < 0) return;
@@ -96,24 +127,25 @@ export function useTransactions(dateRange: TransactionsProps): TransactionsResou
       updateDerivedData(current);
     });
     yield updateCashTransaction({ data: { id, ...input } });
-    yield refresh(data);
+    yield refresh(result);
   });
 
   const remove = action(function* (transaction: Transaction) {
     setIsMutating(true);
-    affects(data);
+    affects(result);
     setData((current) => {
       current.transactions = current.transactions.filter((candidate) => candidate.id !== transaction.id);
       updateDerivedData(current);
     });
     yield deleteCashTransaction({ data: { id: transaction.id } });
-    yield refresh(data);
+    yield refresh(result);
   });
 
   return {
     create: async (input) => void (await create(input)),
     data,
     delete: async (transaction) => void (await remove(transaction)),
+    error: () => result.error,
     isMutating,
     isRefreshing: () => isPending(() => data.transactions),
     reload: async () => void (await reload()),

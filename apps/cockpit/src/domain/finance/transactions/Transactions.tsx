@@ -1,4 +1,4 @@
-import { createStore, Errored, For, Loading, Show } from 'solid-js';
+import { createStore, For, Loading, Show } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import {
   MdFillAdd as AddIcon,
@@ -21,6 +21,7 @@ import {
 import { useTransactions } from '@/domain/finance/transactions/data.ts';
 import { useDateRange } from '@/utils/useDateRange.ts';
 import { SummaryStrip } from '@/domain/finance/transactions/SummaryStrip.tsx';
+import { ResultBoundary } from '@/components/ResultBoundary/ResultBoundary.tsx';
 import { Section } from '@/components/Section/Section.tsx';
 import { Input } from '@/components/Input/Input.tsx';
 import { Icon } from '@/components/Icon/Icon.tsx';
@@ -99,11 +100,17 @@ export function Transactions() {
 
   return (
     <>
-      <Errored fallback={(error, reset) => <TransactionsError error={error()} onRetry={reset} />}>
-        <Loading fallback={<p class="text-sm text-(--color-txt-sec)">Loading transactions...</p>}>
+      <Loading fallback={<p class="text-sm text-(--color-txt-sec)">Loading transactions...</p>}>
+        <ResultBoundary
+          error={transactions.error()}
+          fallback={(error, reset) => (
+            <TransactionsError error={error()} onRetry={() => void transactions.reload().then(reset)} />
+          )}
+        >
           <SummaryStrip summary={transactions.data.summary} />
           <TransactionForm
             accounts={accounts.data.accounts}
+            accountsError={accounts.error()}
             categories={transactions.data.categories}
             editing={Boolean(state.editingTransactionId)}
             error={state.formError}
@@ -128,8 +135,8 @@ export function Transactions() {
             onDelete={deleteTransaction}
             onEdit={startEdit}
           />
-        </Loading>
-      </Errored>
+        </ResultBoundary>
+      </Loading>
     </>
   );
 }
@@ -148,6 +155,7 @@ function TransactionsError(props: { error: unknown; onRetry: () => void }) {
 type TransactionFormProps = {
   /** Read under the form's own boundaries, so loading or failing accounts never blocks the form. */
   accounts: FinancialAccount[];
+  accountsError: Error | undefined;
   categories: string[];
   editing: boolean;
   error: string | null;
@@ -211,21 +219,22 @@ function TransactionForm(props: TransactionFormProps) {
               onInput={(event) => updateForm({ amount: event.currentTarget.value })}
             />
           </label>
-          <Errored
-            fallback={(error) => (
-              <AccountPicker
-                accounts={null}
-                error={toErrorMessage(error())}
-                currencyCode={TRANSACTION_CURRENCY_CODE}
-                value=""
-                onChange={() => {}}
-              />
-            )}
+          <Loading
+            fallback={
+              <AccountPicker accounts={null} currencyCode={TRANSACTION_CURRENCY_CODE} value="" onChange={() => {}} />
+            }
           >
-            <Loading
-              fallback={
-                <AccountPicker accounts={null} currencyCode={TRANSACTION_CURRENCY_CODE} value="" onChange={() => {}} />
-              }
+            <ResultBoundary
+              error={props.accountsError}
+              fallback={(error) => (
+                <AccountPicker
+                  accounts={null}
+                  error={toErrorMessage(error())}
+                  currencyCode={TRANSACTION_CURRENCY_CODE}
+                  value=""
+                  onChange={() => {}}
+                />
+              )}
             >
               <AccountPicker
                 accounts={props.accounts}
@@ -233,8 +242,8 @@ function TransactionForm(props: TransactionFormProps) {
                 value={props.form.financialAccountId}
                 onChange={(financialAccountId) => updateForm({ financialAccountId })}
               />
-            </Loading>
-          </Errored>
+            </ResultBoundary>
+          </Loading>
           <label class="flex flex-col gap-1 text-sm text-(--color-txt-sec)">
             Description
             <Input

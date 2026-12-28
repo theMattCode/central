@@ -1,10 +1,12 @@
-import { defineConfig } from 'vite';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { devtools } from '@tanstack/devtools-vite';
 import { tanstackStart } from '@tanstack/solid-start/plugin/vite';
 import viteSolid from '@solidjs/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import { env } from 'node:process';
+
+const SERVER_TESTS = 'src/**/*.ssr.test.tsx';
 
 const config = defineConfig(({ mode }) => ({
   plugins: [
@@ -37,13 +39,27 @@ const config = defineConfig(({ mode }) => ({
     sourcemap: env.SENTRY_AUTH_TOKEN ? 'hidden' : false,
   },
   test: {
-    setupFiles: ['./src/setupTests.ts'],
-    server: {
-      deps: {
-        // TanStack Solid packages ship uncompiled JSX under the `solid` export condition; Node can't load it.
-        inline: [/\/node_modules\/.*@tanstack\+solid-/],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'client',
+          exclude: [...configDefaults.exclude, SERVER_TESTS],
+          setupFiles: ['./src/setupTests.ts'],
+          server: {
+            deps: {
+              // TanStack Solid packages ship uncompiled JSX under the `solid` export condition; Node can't load it.
+              inline: [/\/node_modules\/.*@tanstack\+solid-/],
+            },
+          },
+        },
       },
-    },
+      {
+        extends: true,
+        // The Solid plugin compiles for and resolves Solid's server renderer in the `node` environment.
+        test: { name: 'server', environment: 'node', include: [SERVER_TESTS] },
+      },
+    ],
   },
   ssr: {
     noExternal: [/^solid-js(?:\/|$)/, /^@solidjs\//, /^@tanstack\/solid-/],

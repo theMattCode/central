@@ -55,6 +55,20 @@ describe('Console Logger', () => {
     );
   });
 
+  it('marks circular references, but keeps repeated values', () => {
+    const writer = createWriter();
+    const logger = new ConsoleLogger({ scope: 'TestLogger', writer });
+    const certificate: Record<string, unknown> = { subject: 'backend' };
+    certificate.issuer = certificate;
+    const shared = { id: 1 };
+
+    logger.error('failed', { first: shared, second: shared }, new Error('fetch failed', { cause: { certificate } }));
+
+    const line = stripAnsi(writer.error.mock.calls[0][0]);
+    expect(line).toContain('context: {"first":{"id":1},"second":{"id":1}}');
+    expect(line).toContain('"cause":{"certificate":{"subject":"backend","issuer":"[Circular]"}}');
+  });
+
   it('serializes errors into the log record', () => {
     const writer = createWriter();
     const logger = new ConsoleLogger({

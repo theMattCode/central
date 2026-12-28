@@ -8,6 +8,12 @@ Cockpit code follows SolidJS 2 semantics: JSX props stay reactive, stores use dr
 through derived stores and `Loading`/`Errored` boundaries, mutations use actions with optimistic state, effects
 separate tracked computation from imperative work, and component lifecycle cleanup uses `onSettled`.
 
+Async sources that are read during server rendering must not reject: Solid's stream renderer attaches its promise
+handlers late, so a request that fails early would terminate the server process. Wrap the request in `toAsyncResult`
+(`src/utils/asyncResult.ts`) and render it as `<Loading><ResultBoundary error={…}>…</ResultBoundary></Loading>`, with the
+boundary inside of `Loading`. Tests named `*.ssr.test.tsx` run with Solid's server renderer in a Node environment
+(`renderWithBlockedShell` in `src/testing/renderOnServer.tsx` reproduces the early failure).
+
 Current primary routes:
 
 - `/` for the overview dashboard
@@ -81,6 +87,10 @@ pnpm nx run app-cockpit:test
 pnpm nx run app-cockpit:build
 ```
 
+The tests do not hydrate server-rendered pages. After changes to `ResultBoundary` or its use, check by hand that Retry
+works on a page whose first request failed on the server: start cockpit with an unreachable `BACKEND_BASE_URL`, open
+`/finance/transactions`, start the backend and press Retry.
+
 ## Weather Widget
 
 The weather widget module owns its loading contract:
@@ -120,6 +130,10 @@ The `/finance/transactions` route manages manual income and expense transactions
 - Every transaction is booked on a financial account. The account picker offers active `EUR` accounts and keeps an
   already assigned archived account when editing.
 - Amounts are entered and displayed as decimal strings while backend persistence uses integer minor units.
+
+Failed requests for the transactions or accounts are written as structured logger records (`src/utils/logger`) with scope
+`cockpit.finance.*` and the events `transactions-refresh-failed` and `accounts-refresh-failed`. The browser only receives
+the error message.
 
 ## Voice Widget
 

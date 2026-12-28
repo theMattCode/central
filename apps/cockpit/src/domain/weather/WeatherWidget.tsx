@@ -2,7 +2,8 @@ import { WeatherCurrentSummary } from '@/domain/weather/WeatherCurrentSummary.ts
 import type { WeatherData, WeatherLocation } from '@/domain/weather/model/model.ts';
 import { Header } from '@/domain/weather/Header.tsx';
 import { useWeatherSnapshot } from '@/domain/weather/model/useWeatherSnapshot.ts';
-import { Errored, Loading } from 'solid-js';
+import { Loading } from 'solid-js';
+import { ResultBoundary } from '@/components/ResultBoundary/ResultBoundary.tsx';
 
 type WeatherWidgetProps = {
   location: WeatherLocation;
@@ -12,16 +13,19 @@ export function WeatherWidget(props: WeatherWidgetProps) {
   const weather = useWeatherSnapshot(() => props.location);
 
   return (
-    <Errored fallback={(error, reset) => <WeatherError error={error()} onRetry={reset} />}>
-      <Loading fallback={<Skeleton />} on={props.location.id}>
+    <Loading fallback={<Skeleton />} on={props.location.id}>
+      <ResultBoundary
+        error={weather.error()}
+        fallback={(error, reset) => <WeatherError error={error()} onRetry={() => void weather.refresh().then(reset)} />}
+      >
         <WeatherWidgetContent
           location={props.location}
           weather={weather.data()}
           isRefreshing={weather.isRefreshing()}
           onRefresh={() => void weather.refresh()}
         />
-      </Loading>
-    </Errored>
+      </ResultBoundary>
+    </Loading>
   );
 }
 
