@@ -147,7 +147,8 @@ The `/finance/transactions` route manages manual income and expense transactions
 - The list starts with the current month up to today. After saving a transaction with another date, a notice tells that
   the list does not show it.
 - Amounts can be entered with a decimal comma (`1234,50`) or point (`1234.50`), without thousands separators.
-- Amounts are sent and displayed as decimal strings while backend persistence uses integer minor units.
+- Amounts and dates are displayed in the browser's locale (`useLocale`). Amounts are sent as decimal strings while backend
+  persistence uses integer minor units.
 
 Failed requests for the transactions or accounts are written as structured logger records (`src/utils/logger`) with scope
 `cockpit.finance.*` and the events `transactions-refresh-failed` and `accounts-refresh-failed`. The browser only receives

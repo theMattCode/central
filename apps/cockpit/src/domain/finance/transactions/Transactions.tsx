@@ -19,9 +19,11 @@ import {
   type TransactionFormState,
 } from '@/domain/finance/transactions/model.ts';
 import { useTransactions } from '@/domain/finance/transactions/data.ts';
-import { getCurrentDate, isInDateRange } from '@/utils/datetime/datetime.ts';
+import { formatDate, getCurrentDate, isInDateRange, type IsoDate } from '@/utils/datetime/datetime.ts';
 import { useDateRange } from '@/utils/datetime/useDateRange.ts';
 import { useTimeZone } from '@/utils/datetime/useTimeZone.ts';
+import { useLocale } from '@/utils/useLocale.ts';
+import { formatMoney } from '@/domain/finance/amount.ts';
 import { SummaryStrip } from '@/domain/finance/transactions/SummaryStrip.tsx';
 import { ResultBoundary } from '@/components/ResultBoundary/ResultBoundary.tsx';
 import { Section } from '@/components/Section/Section.tsx';
@@ -37,6 +39,7 @@ export type Direction = { value: TransactionDirection; label: string };
 
 export function Transactions() {
   const timeZone = useTimeZone();
+  const locale = useLocale();
   const { dateRange /*, onFromChanged, onToChanged */ } = useDateRange(timeZone);
   const transactions = useTransactions(dateRange);
   const accounts = useAccounts(timeZone);
@@ -100,7 +103,8 @@ export function Transactions() {
         await transactions.create(input);
       }
       if (!isInDateRange(input.transactionDate, dateRange)) {
-        const notice = `Saved. The list does not show ${input.transactionDate}, only ${dateRange.from} to ${dateRange.to}.`;
+        const format = (date: IsoDate) => formatDate(date, locale());
+        const notice = `Saved. The list does not show ${format(input.transactionDate)}, only ${format(dateRange.from)} to ${format(dateRange.to)}.`;
         setState((current) => void (current.notice = notice));
       }
       // Keep the form if another transaction was opened for editing in the meantime.
@@ -380,14 +384,22 @@ function TransactionList(props: {
   );
 }
 
+function formatSignedAmount(transaction: Transaction, locale: string): string {
+  return `${transaction.direction === 'income' ? '+' : '-'}${formatMoney(transaction, locale)}`;
+}
+
 function TransactionRow(props: {
   transaction: Transaction;
   onDelete: (transaction: Transaction) => void;
   onEdit: (transaction: Transaction) => void;
 }) {
+  const locale = useLocale();
+
   return (
     <tr>
-      <td class="border-b border-(--color-section-border) py-2 pr-3">{props.transaction.transactionDate}</td>
+      <td class="border-b border-(--color-section-border) py-2 pr-3">
+        {formatDate(props.transaction.transactionDate, locale())}
+      </td>
       <td class="border-b border-(--color-section-border) py-2 pr-3">
         <div class="font-medium">{props.transaction.description}</div>
         {props.transaction.note && <div class="text-xs text-(--color-txt-sec)">{props.transaction.note}</div>}
@@ -407,8 +419,7 @@ function TransactionRow(props: {
           },
         ]}
       >
-        {props.transaction.direction === 'income' ? '+' : '-'}
-        {props.transaction.amount} {props.transaction.currencyCode}
+        {formatSignedAmount(props.transaction, locale())}
       </td>
       <td class="border-b border-(--color-section-border) py-2 pl-3">
         <div class="flex justify-end gap-1">
@@ -429,13 +440,15 @@ function TransactionCard(props: {
   onDelete: (transaction: Transaction) => void;
   onEdit: (transaction: Transaction) => void;
 }) {
+  const locale = useLocale();
+
   return (
     <div class="w-full flex flex-col py-3 first:pt-0 last:pb-0">
       <div class="w-full flex items-start justify-between gap-3">
         <div>
           <div class="font-medium">{props.transaction.description}</div>
           <div class="text-sm text-(--color-txt-sec)">
-            {props.transaction.transactionDate} - {props.transaction.financialAccountName}
+            {formatDate(props.transaction.transactionDate, locale())} - {props.transaction.financialAccountName}
             {props.transaction.category ? ` - ${props.transaction.category}` : ''}
           </div>
           {props.transaction.note && <div class="mt-1 text-sm text-(--color-txt-sec)">{props.transaction.note}</div>}
@@ -449,8 +462,7 @@ function TransactionCard(props: {
             },
           ]}
         >
-          {props.transaction.direction === 'income' ? '+' : '-'}
-          {props.transaction.amount} {props.transaction.currencyCode}
+          {formatSignedAmount(props.transaction, locale())}
         </div>
       </div>
       <div class="flex justify-end gap-1">
