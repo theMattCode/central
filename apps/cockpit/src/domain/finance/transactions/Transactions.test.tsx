@@ -55,7 +55,7 @@ describe('Transactions', () => {
   beforeEach(() => {
     getTransactions.mockReset();
     getAccounts.mockReset();
-    getAccounts.mockResolvedValue([]);
+    getAccounts.mockResolvedValue([GIRO]);
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -110,7 +110,6 @@ describe('Transactions', () => {
 
     beforeEach(async () => {
       getTransactions.mockResolvedValue({ ...RESPONSE, transactions: [RENT] });
-      getAccounts.mockResolvedValue([GIRO]);
       vi.mocked(createCashTransaction).mockReturnValue(new Promise((resolve) => (finishSaving = () => resolve(RENT))));
       renderPage();
       await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');

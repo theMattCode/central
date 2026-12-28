@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
-import { render, screen, within } from '@solidjs/testing-library';
+import { render, screen, waitFor, within } from '@solidjs/testing-library';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/solid-router';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { AccountPicker } from '@/domain/finance/accounts/AccountPicker.tsx';
@@ -63,13 +64,23 @@ describe('AccountPicker', () => {
     expect(onChange).toHaveBeenCalledWith('cash');
   });
 
-  it('links to account management when no account can be selected', () => {
-    render(() => (
-      <AccountPicker currencyCode="EUR" accounts={[ACCOUNTS[1], ACCOUNTS[2]]} value="" onChange={() => {}} />
-    ));
+  it('links to account management when no account can be selected', async () => {
+    const router = createRouter({
+      routeTree: createRootRoute({
+        component: () => (
+          <AccountPicker currencyCode="EUR" accounts={[ACCOUNTS[1], ACCOUNTS[2]]} value="" onChange={() => {}} />
+        ),
+      }),
+      history: createMemoryHistory(),
+    });
+    render(() => <RouterProvider router={router} />);
 
+    const link = await screen.findByRole('link', { name: 'Create an account' });
     expect(screen.queryByLabelText('Account')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Create an account' }).getAttribute('href')).toBe('/finance/accounts');
+
+    await user.click(link);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/finance/accounts'));
   });
 
   it('shows a disabled select while accounts are loading', () => {
