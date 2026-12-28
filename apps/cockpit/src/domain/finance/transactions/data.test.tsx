@@ -7,7 +7,7 @@ import type { Summary, Transaction, TransactionInput } from '@/domain/finance/tr
 import { useTransactions, type TransactionsResource } from '@/domain/finance/transactions/data.ts';
 import { type FinanceClient, type TransactionsResponse } from '@/domain/finance/financeClient.ts';
 import { FinanceClientProvider } from '@/domain/finance/FinanceClientContext.tsx';
-import type { IsoDateRange } from '@/utils/datetime.ts';
+import type { IsoDateRange } from '@/utils/datetime/datetime.ts';
 import { createCashTransaction } from '@/domain/finance/transactions/api.ts';
 
 vi.mock('@/domain/finance/transactions/api.ts', () => ({

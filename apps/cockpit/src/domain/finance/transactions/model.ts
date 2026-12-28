@@ -1,4 +1,4 @@
-import { getCurrentLocalDate } from '@/utils/datetime.ts';
+import { getCurrentLocalDate } from '@/utils/datetime/datetime.ts';
 
 export type TransactionDirection = 'income' | 'expense';
 

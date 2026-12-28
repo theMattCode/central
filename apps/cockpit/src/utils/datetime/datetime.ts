@@ -46,3 +46,8 @@ export function getCurrentLocalMonth(): string {
   const { year, month } = getCurrentLocalDateParts();
   return `${year}-${month}`;
 }
+
+/** The current month up to today, both in local time. */
+export function getCurrentLocalMonthRange(): IsoDateRange {
+  return { from: `${getCurrentLocalMonth()}-01`, to: getCurrentLocalDate() };
+}

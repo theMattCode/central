@@ -19,7 +19,7 @@ import {
   type TransactionFormState,
 } from '@/domain/finance/transactions/model.ts';
 import { useTransactions } from '@/domain/finance/transactions/data.ts';
-import { useDateRange } from '@/utils/useDateRange.ts';
+import { useDateRange } from '@/utils/datetime/useDateRange.ts';
 import { SummaryStrip } from '@/domain/finance/transactions/SummaryStrip.tsx';
 import { ResultBoundary } from '@/components/ResultBoundary/ResultBoundary.tsx';
 import { Section } from '@/components/Section/Section.tsx';
