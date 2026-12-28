@@ -1,6 +1,6 @@
 import type { WeatherLocation } from '@/domain/weather/model/model.ts';
 import { MdOutlineLocation_on as LocationIcon, MdFillUpdate as UpdateIcon } from 'solid-icons/md';
-import { formatDateTime } from '@/utils/formatting.ts';
+import { formatDateTime } from '@/utils/datetime/datetime.ts';
 
 type Props = {
   location: WeatherLocation;
