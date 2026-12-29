@@ -29,6 +29,8 @@ export function Transactions() {
   const accounts = useAccounts(timeZone);
 
   let formContainer: HTMLDivElement | undefined;
+  /** Counts the entries and refunds opened in the form, to notice one opened while another is being saved. */
+  let openedForms = 0;
 
   const [state, setState] = createStore({
     form: createEmptyLedgerEntryFormState(untrack(() => getCurrentDate(timeZone()))),
@@ -59,6 +61,7 @@ export function Transactions() {
   };
 
   const startEdit = (entry: LedgerEntry) => {
+    openedForms++;
     setState((current) => {
       current.editingEntryId = entry.id;
       current.form = toLedgerEntryFormState(entry);
@@ -68,25 +71,14 @@ export function Transactions() {
   };
 
   const startRefund = (expense: LedgerEntry) => {
-    const form = createRefundFormState(expense, getCurrentDate(timeZone()));
-    // An archived account can't be booked on, so another one has to be picked.
-    if (!isActiveAccount(expense.financialAccountId)) form.financialAccountId = '';
+    openedForms++;
     setState((current) => {
       current.editingEntryId = null;
-      current.form = form;
+      current.form = createRefundFormState(expense, getCurrentDate(timeZone()));
       current.formError = null;
       current.notice = null;
     });
     formContainer?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const isActiveAccount = (id: string) => {
-    try {
-      return accounts.data.accounts.some((account) => account.id === id && account.status === 'active');
-    } catch {
-      // The accounts are still loading or failed to load.
-      return false;
-    }
   };
 
   const showMonth = (months: number) => {
@@ -100,6 +92,7 @@ export function Transactions() {
       current.notice = null;
     });
     const submittedId = state.editingEntryId;
+    const submittedForm = openedForms;
 
     try {
       const input = toLedgerEntryInput(state.form, { isNew: !submittedId });
@@ -112,8 +105,8 @@ export function Transactions() {
         const notice = `Saved. The list does not show ${formatDate(input.transactionDate, locale())}, only ${formatMonth(dateRange.from, locale())}.`;
         setState((current) => void (current.notice = notice));
       }
-      // Keep the form if another transaction was opened for editing in the meantime.
-      if (state.editingEntryId === submittedId) resetForm();
+      // Keep the form if another transaction or a refund was opened in the meantime.
+      if (openedForms === submittedForm) resetForm();
     } catch (error) {
       setState((current) => void (current.formError = toErrorMessage(error)));
     }

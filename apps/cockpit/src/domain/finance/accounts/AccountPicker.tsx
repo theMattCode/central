@@ -1,4 +1,4 @@
-import { createMemo, For, Show } from 'solid-js';
+import { createEffect, createMemo, For, Show } from 'solid-js';
 import { Link } from '@tanstack/solid-router';
 import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
 
@@ -10,6 +10,8 @@ type Props = {
   label?: string;
   /** Only accounts in this currency can be picked. */
   currencyCode: string;
+  /** Clears an archived account, for new entries that take over the account of another entry. */
+  rejectArchived?: boolean;
   value: string;
   onChange: (accountId: string) => void;
 };
@@ -18,7 +20,8 @@ const SELECT_CLASS_NAME = 'w-full rounded-md glass-control px-3 py-2 text-(--col
 
 /**
  * Picks the financial account a new entry is booked on. Only active accounts are offered; an
- * account that is already assigned stays selectable even if it has been archived since.
+ * account that is already assigned stays selectable even if it has been archived since, unless
+ * `rejectArchived` is set.
  */
 export function AccountPicker(props: Props) {
   const label = () => props.label ?? 'Account';
@@ -29,6 +32,13 @@ export function AccountPicker(props: Props) {
   );
   const assigned = createMemo(() =>
     props.accounts?.find((account) => account.id === props.value && !selectable().includes(account)),
+  );
+
+  createEffect(
+    () => props.rejectArchived && assigned()?.status === 'archived',
+    (isRejected) => {
+      if (isRejected) props.onChange('');
+    },
   );
 
   return (

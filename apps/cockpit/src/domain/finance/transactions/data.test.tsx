@@ -190,6 +190,20 @@ describe('useTransactions', () => {
       expect(totals(resource())).toEqual(expected);
     });
 
+    it.each([
+      ['income', entryInput({ entryKind: 'income', amount: '200' }), ['200.00', '20.10', '179.90']],
+      ['expense', entryInput({ amount: '40' }), ['100.10', '29.90', '70.20']],
+      ['reversal', entryInput({ entryKind: 'expense_reversal', amount: '5' }), ['100.10', '25.20', '74.90']],
+      ['transfer', { ...transferInput, amount: '1' }, ['100.10', '20.10', '80.00']],
+    ])('updates the totals at once when changing the amount of the %s', async (id, input, expected) => {
+      const resource = await load();
+
+      void resource().update(id, input);
+      flush();
+
+      expect(totals(resource())).toEqual(expected);
+    });
+
     it('updates the totals at once when an expense becomes a transfer', async () => {
       const resource = await load();
 
@@ -219,6 +233,71 @@ describe('useTransactions', () => {
 
       expect(totals(resource())).toEqual(expected);
     });
+  });
+});
+
+describe('links of refunds before the server data arrives', () => {
+  const link = (id: string) => ({ id, description: 'Test transaction', transactionDate: '2026-05-12' });
+  const ENTRIES = [
+    createEntry({ id: 'expense' }),
+    createEntry({ id: 'refund', entryKind: 'expense_reversal', relatedLedgerEntry: link('expense') }),
+    createEntry({ id: 'late-refund', entryKind: 'expense_reversal', relatedLedgerEntry: link('earlier-expense') }),
+  ];
+
+  async function load() {
+    getLedgerEntriesMock.mockReset();
+    getLedgerEntriesMock.mockResolvedValue(response(ENTRIES));
+    for (const write of [updateLedgerEntry, deleteLedgerEntry]) {
+      vi.mocked(write as () => Promise<unknown>).mockReturnValue(new Promise(() => {}));
+    }
+    const resource = renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
+    await screen.findByText('expense,refund,late-refund');
+    return resource;
+  }
+
+  function linkOf(resource: TransactionsResource, id: string) {
+    return resource.data.entries.find((entry) => entry.id === id)?.relatedLedgerEntry;
+  }
+
+  afterEach(cleanup);
+
+  it('stay when a refund of an expense in another month is edited', async () => {
+    const resource = await load();
+
+    void resource().update(
+      'late-refund',
+      entryInput({ entryKind: 'expense_reversal', amount: '5', relatedLedgerEntryId: 'earlier-expense' }),
+    );
+    flush();
+
+    expect(linkOf(resource(), 'late-refund')).toEqual(link('earlier-expense'));
+  });
+
+  it('are removed when the expense is deleted', async () => {
+    const resource = await load();
+
+    void resource().delete(ENTRIES[0]);
+    flush();
+
+    expect(linkOf(resource(), 'refund')).toBeNull();
+    expect(linkOf(resource(), 'late-refund')).toEqual(link('earlier-expense'));
+  });
+
+  it.each([
+    ['are removed when the expense becomes income', { entryKind: 'income' as const }, null],
+    ['follow a changed expense', { description: 'Shoes' }, { ...link('expense'), description: 'Shoes' }],
+    [
+      'follow an expense that moves to another month',
+      { transactionDate: '2026-04-30' },
+      { ...link('expense'), transactionDate: '2026-04-30' },
+    ],
+  ])('%s', async (_label, change, expected) => {
+    const resource = await load();
+
+    void resource().update('expense', entryInput(change));
+    flush();
+
+    expect(linkOf(resource(), 'refund')).toEqual(expected);
   });
 });
 

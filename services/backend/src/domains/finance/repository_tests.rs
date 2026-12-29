@@ -1458,11 +1458,17 @@ async fn reversals_link_to_any_confirmed_expense() {
         list_october(&repository).await,
         std::slice::from_ref(&reversal)
     );
-    let unlinked = repository
-        .update_ledger_entry(&reversal.id, &reversal_draft(&ids[1], None))
-        .await
-        .expect("remove the link");
-    assert_eq!(unlinked.related_ledger_entry, None);
+    // Editing keeps the link, removes it and adds it again.
+    for expense_id in [Some(expense.id.as_str()), None, Some(expense.id.as_str())] {
+        let updated = repository
+            .update_ledger_entry(&reversal.id, &reversal_draft(&ids[1], expense_id))
+            .await
+            .expect("update reversal");
+        assert_eq!(
+            updated.related_ledger_entry.map(|related| related.id),
+            expense_id.map(str::to_string)
+        );
+    }
 }
 
 #[tokio::test]
@@ -1480,6 +1486,7 @@ async fn reversals_reject_links_to_anything_but_confirmed_expenses() {
     .await;
     let transfer = create_entry(&repository, &transfer_draft(&ids[0], &ids[1])).await;
     let reversal = create_entry(&repository, &reversal_draft(&ids[0], None)).await;
+    let edited = create_entry(&repository, &reversal_draft(&ids[0], None)).await;
     let expense = create_entry(&repository, &entry_draft(&ids[0])).await;
     let candidate = "00000000-0000-7000-8000-000000000009";
     execute(
@@ -1511,6 +1518,13 @@ async fn reversals_reject_links_to_anything_but_confirmed_expenses() {
             "relatedLedgerEntryId",
             label,
         );
+        assert_bad_request(
+            repository
+                .update_ledger_entry(&edited.id, &reversal_draft(&ids[0], Some(id)))
+                .await,
+            "relatedLedgerEntryId",
+            label,
+        );
     }
     assert_bad_request(
         repository
@@ -1519,7 +1533,7 @@ async fn reversals_reject_links_to_anything_but_confirmed_expenses() {
         "relatedLedgerEntryId",
         "itself",
     );
-    assert_eq!(list_october(&repository).await.len(), 4);
+    assert_eq!(list_october(&repository).await.len(), 5);
 }
 
 #[tokio::test]

@@ -8,7 +8,12 @@ import {
   type Accessor,
   type Store,
 } from 'solid-js';
-import type { LedgerEntry, LedgerEntryInput, Summary } from '@/domain/finance/transactions/model.ts';
+import type {
+  LedgerEntry,
+  LedgerEntryInput,
+  RelatedLedgerEntry,
+  Summary,
+} from '@/domain/finance/transactions/model.ts';
 import { useFinanceClient } from '@/domain/finance/FinanceClientContext.tsx';
 import { createLedgerEntry, deleteLedgerEntry, updateLedgerEntry } from '@/domain/finance/transactions/api.ts';
 import { getLogger } from '@/domain/finance/log.ts';
@@ -105,11 +110,13 @@ export function useTransactions(dateRange: IsoDateRange): TransactionsResource {
     setData((current) => {
       const index = current.entries.findIndex((entry) => entry.id === id);
       if (index < 0) return;
+      const updated = toOptimisticEntry(input, current, current.entries[index]);
       if (isInDateRange(input.transactionDate, dateRange)) {
-        current.entries[index] = toOptimisticEntry(input, current, current.entries[index]);
+        current.entries[index] = updated;
       } else {
         current.entries.splice(index, 1);
       }
+      updateLinks(current, id, updated.entryKind === 'expense' ? toRelatedEntry(updated) : null);
       updateDerivedData(current);
     });
     yield updateLedgerEntry({ data: { id, ...input } });
@@ -121,6 +128,7 @@ export function useTransactions(dateRange: IsoDateRange): TransactionsResource {
     affects(result);
     setData((current) => {
       current.entries = current.entries.filter((candidate) => candidate.id !== entry.id);
+      updateLinks(current, entry.id, null);
       updateDerivedData(current);
     });
     yield deleteLedgerEntry({ data: { id: entry.id } });
@@ -139,10 +147,24 @@ export function useTransactions(dateRange: IsoDateRange): TransactionsResource {
   };
 }
 
+function toRelatedEntry(expense: LedgerEntry): RelatedLedgerEntry {
+  return { id: expense.id, description: expense.description, transactionDate: expense.transactionDate };
+}
+
+/** Shows a changed expense in its refunds. `null` removes the links, like the backend does. */
+function updateLinks(data: TransactionsData, expenseId: string, expense: RelatedLedgerEntry | null): void {
+  data.entries = data.entries.map((entry) =>
+    entry.relatedLedgerEntry?.id === expenseId ? { ...entry, relatedLedgerEntry: expense } : entry,
+  );
+}
+
 /** The entry as it is shown until the server data arrives. Names of newly picked accounts are only known then. */
 function toOptimisticEntry(input: LedgerEntryInput, data: TransactionsData, previous?: LedgerEntry): LedgerEntry {
   const now = new Date().toISOString();
   const expense = data.entries.find((entry) => entry.id === input.relatedLedgerEntryId);
+  // The expense of an edited refund may belong to another month.
+  const previousExpense = previous?.relatedLedgerEntry;
+  const keepsExpense = previousExpense && previousExpense.id === input.relatedLedgerEntryId;
 
   return {
     id: previous?.id ?? `optimistic-${crypto.randomUUID()}`,
@@ -159,9 +181,7 @@ function toOptimisticEntry(input: LedgerEntryInput, data: TransactionsData, prev
     transferAccountId: input.transferAccountId ?? null,
     transferAccountName:
       previous && previous.transferAccountId === input.transferAccountId ? previous.transferAccountName : '…',
-    relatedLedgerEntry: expense
-      ? { id: expense.id, description: expense.description, transactionDate: expense.transactionDate }
-      : null,
+    relatedLedgerEntry: expense ? toRelatedEntry(expense) : keepsExpense ? previousExpense : null,
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   };

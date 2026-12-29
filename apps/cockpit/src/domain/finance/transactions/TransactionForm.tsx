@@ -144,6 +144,7 @@ export function TransactionForm(props: Props) {
               <AccountPicker
                 accounts={props.accounts}
                 label={isTransfer() ? 'From account' : 'Account'}
+                rejectArchived={!props.editing}
                 currencyCode={LEDGER_CURRENCY_CODE}
                 value={props.form.financialAccountId}
                 onChange={(financialAccountId) => updateForm({ financialAccountId })}

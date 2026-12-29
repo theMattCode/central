@@ -219,6 +219,39 @@ describe('Transactions', () => {
       expect(screen.getByLabelText<HTMLInputElement>('Description').value).toBe('Rent');
       expect(screen.getByRole('button', { name: 'Cancel edit' })).toBeDefined();
     });
+
+    it('keeps a refund that was opened in the meantime', async () => {
+      await userEvent.click(screen.getAllByRole('button', { name: 'Refund transaction' }).at(-1)!);
+
+      finishSaving();
+
+      await waitFor(() => expect(getLedgerEntries).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(document.querySelector<HTMLButtonElement>('[type=submit]')?.disabled).toBe(false));
+      expect(screen.getByText(/^Refund of Rent, /)).toBeDefined();
+      expect(screen.getByLabelText<HTMLInputElement>('Amount').value).toBe('900.00');
+    });
+  });
+
+  it.each<[string, Partial<LedgerEntry>]>([
+    ['Ausgabe', {}],
+    ['Einnahme', { entryKind: 'income' }],
+    ['Umbuchung', { entryKind: 'transfer', transferAccountId: 'savings', category: null }],
+    ['Erstattung', { entryKind: 'expense_reversal' }],
+  ])('fills in every field when editing an entry of type %s', async (type, partial) => {
+    const entry: LedgerEntry = { ...RENT, category: 'Home', note: 'May', ...partial };
+    getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [entry] });
+    renderPage();
+    await screen.findByRole('option', { name: 'Tagesgeld' });
+    await userEvent.click(screen.getAllByRole('button', { name: 'Edit transaction' })[0]);
+
+    const value = (label: string) => screen.getByLabelText<HTMLInputElement | HTMLSelectElement>(label).value;
+    expect(screen.getByRole('radio', { name: type }).getAttribute('aria-checked')).toBe('true');
+    expect(['Date', 'Amount', 'Description', 'Note'].map(value)).toEqual(['2026-05-02', '900.00', 'Rent', 'May']);
+    if (entry.entryKind === 'transfer') {
+      expect(['From account', 'To account'].map(value)).toEqual(['giro', 'savings']);
+    } else {
+      expect(['Account', 'Category'].map(value)).toEqual(['giro', 'Home']);
+    }
   });
 
   describe('transfers', () => {
@@ -390,6 +423,22 @@ describe('Transactions', () => {
       expect(screen.queryByRole('option', { name: /Altkonto/ })).toBeNull();
     });
 
+    it.each([
+      ['takes over an active account', 'giro', 'giro'],
+      ['does not take over an archived account', 'old', ''],
+    ])('%s once the accounts are loaded', async (_label, financialAccountId, expected) => {
+      let finishLoading: (accounts: FinancialAccountWithBalance[]) => void = () => {};
+      getAccounts.mockReturnValue(new Promise((resolve) => (finishLoading = resolve)));
+      getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [{ ...RENT, financialAccountId }] });
+      renderPage();
+      await userEvent.click((await screen.findAllByRole('button', { name: 'Refund transaction' }))[0]);
+
+      finishLoading([GIRO, SAVINGS, OLD]);
+
+      await screen.findByRole('option', { name: 'Tagesgeld' });
+      await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>('Account').value).toBe(expected));
+    });
+
     it('are listed with their expense and only offered for expenses', async () => {
       vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
       getLedgerEntries.mockResolvedValue({
@@ -517,6 +566,18 @@ describe('Transactions', () => {
       expect((await screen.findAllByText('Entry of 2026-12-01')).length).toBeGreaterThan(0);
       expect(screen.queryByText('January failed')).toBeNull();
     });
+
+    it('keeps the input when a month fails to load', async () => {
+      renderPage();
+      await userEvent.type(await screen.findByLabelText('Description'), 'Half done');
+      getLedgerEntries.mockRejectedValueOnce(new Error('December failed'));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+      expect(await screen.findByText('December failed')).toBeDefined();
+      await userEvent.click(screen.getByRole('button', { name: 'Next month' }));
+
+      expect((await screen.findByLabelText<HTMLInputElement>('Description')).value).toBe('Half done');
+    });
   });
 
   it('keeps the input and shows the message when saving fails', async () => {
@@ -529,6 +590,18 @@ describe('Transactions', () => {
 
     expect(await screen.findByText('backend says no')).toBeDefined();
     expect(screen.getByLabelText<HTMLInputElement>('Amount').value).toBe('5');
+  });
+
+  it('keeps editing and the input when saving a change fails', async () => {
+    getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [RENT] });
+    vi.mocked(updateLedgerEntry).mockRejectedValue(new Error('backend says no'));
+    renderPage();
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Edit transaction' }))[0]);
+    await userEvent.type(screen.getByLabelText('Note'), 'May{Enter}');
+
+    expect(await screen.findByText('backend says no')).toBeDefined();
+    expect(screen.getByLabelText<HTMLInputElement>('Note').value).toBe('May');
+    expect(screen.getByRole('button', { name: 'Cancel edit' })).toBeDefined();
   });
 
   it('names a transfer when asking to delete it and shows why deleting failed', async () => {
