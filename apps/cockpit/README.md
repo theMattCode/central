@@ -57,6 +57,16 @@ Cockpit is a progressive web app that opens in its own window without browser UI
   example on macOS with `sips -s format png -z 512 512 icon.svg --out icon-512.png`.
 - `PageLayout` keeps content inside of the safe area. Overlays with `position: fixed` have to do this themselves.
 
+## Keep Screen On
+
+The "Keep screen on" switch at the bottom of the navigation stops the device from turning off its screen while Cockpit is
+visible (Screen Wake Lock API). It is off by default and stored per device in `localStorage`.
+
+- Browsers release the lock when the page is hidden; Cockpit requests it again when the page becomes visible.
+- The switch shows "Blocked" and a warning icon if the device refuses the lock, for example to save battery.
+- If the browser blocks `localStorage`, the switch works but does not remember the choice.
+- It is hidden without browser support or HTTPS. Installed apps on iPhone and iPad need iOS/iPadOS 18.4.
+
 ## Styling
 
 The cockpit uses a moulded glass look defined in `src/styles.css`:
