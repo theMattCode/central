@@ -18,6 +18,8 @@ import { NavigationGroup } from '@/components/Navigation/NavigationGroup.tsx';
 import { createSignal, Show } from 'solid-js';
 import { BrandIdentity } from '@/components/Brand/BrandIdentity.tsx';
 import { Icon } from '@/components/Icon/Icon.tsx';
+import { KeepScreenOnToggle } from '@/components/KeepScreenOn/KeepScreenOnToggle.tsx';
+import { useKeepScreenOn, type KeepScreenOn } from '@/components/KeepScreenOn/useKeepScreenOn.ts';
 import {
   SidebarSimpleDuotoneIcon as NavigationToggleIcon,
   // WaveformIcon as JarvisIcon,
@@ -26,6 +28,9 @@ import {
 export function Navigation() {
   const [isDesktopOpen, setIsDesktopOpen] = createSignal(true);
   const [isMobileOpen, setIsMobileOpen] = createSignal(false);
+
+  // Lives here and not in the toggle, because the drawer unmounts its content when it closes.
+  const keepScreenOn = useKeepScreenOn();
 
   const closeMobileDrawer = () => setIsMobileOpen(false);
 
@@ -66,7 +71,7 @@ export function Navigation() {
                 <Icon icon={CloseIcon} class="w-6 h-6" />
               </button>
             </div>
-            <DrawerContent onNavigate={closeMobileDrawer} />
+            <DrawerContent keepScreenOn={keepScreenOn} onNavigate={closeMobileDrawer} />
           </aside>
         </div>
       </Show>
@@ -84,7 +89,7 @@ export function Navigation() {
           </div>
         </div>
 
-        <DrawerContent />
+        <DrawerContent keepScreenOn={keepScreenOn} />
 
         <div class="w-full mt-auto flex justify-center @[14rem]:justify-end">
           <button
@@ -101,7 +106,7 @@ export function Navigation() {
   );
 }
 
-function DrawerContent(props: { onNavigate?: () => void }) {
+function DrawerContent(props: { keepScreenOn: KeepScreenOn; onNavigate?: () => void }) {
   return (
     <div class="w-full min-h-0 flex-1 flex flex-col gap-2">
       <nav class="w-full flex flex-col gap-2 overflow-y-auto">
@@ -127,6 +132,9 @@ function DrawerContent(props: { onNavigate?: () => void }) {
           {/* <NavigationItem Icon={InvestIcon}>Invest</NavigationItem> */}
         </NavigationGroup>
       </nav>
+      <div class="w-full mt-auto">
+        <KeepScreenOnToggle keepScreenOn={props.keepScreenOn} />
+      </div>
       {/*
       <div class="w-full mt-auto pt-4 flex flex-col gap-1">
         <NavigationItem Icon={SettingsIcon}>Settings</NavigationItem>
