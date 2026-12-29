@@ -1,10 +1,11 @@
 /* @vitest-environment jsdom */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/solid-router';
 import { Navigation } from '@/components/Navigation/Navigation.tsx';
+import { installFakeWakeLock } from '@/testing/fakeWakeLock.ts';
 
 async function renderNavigation(path = '/') {
   const router = createRouter({
@@ -57,6 +58,33 @@ describe('Navigation', () => {
     fireEvent.click(screen.getByLabelText('Close mobile navigation'));
     flush();
     expect(screen.queryByLabelText('Close mobile navigation')).toBeNull();
+  });
+
+  it('keeps the screen on after the mobile drawer closes', async () => {
+    localStorage.clear();
+    const wakeLock = installFakeWakeLock();
+    onTestFinished(() => {
+      wakeLock.uninstall();
+      localStorage.clear();
+    });
+    const openDrawer = () => {
+      fireEvent.click(screen.getByLabelText('Open mobile navigation'));
+      flush();
+      const drawer = screen.getByLabelText('Close mobile navigation').closest('aside');
+      return within(drawer as HTMLElement);
+    };
+    await renderNavigation();
+
+    fireEvent.click(await openDrawer().findByRole('switch', { name: 'Keep screen on' }));
+    await vi.waitFor(() => expect(wakeLock.locks).toHaveLength(1));
+    fireEvent.click(screen.getByLabelText('Close mobile navigation'));
+    flush();
+    expect(screen.queryByLabelText('Close mobile navigation')).toBeNull();
+
+    expect(wakeLock.locks[0].release).not.toHaveBeenCalled();
+    const reopenedSwitch = openDrawer().getByRole('switch', { name: 'Keep screen on' });
+    expect(reopenedSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(wakeLock.request).toHaveBeenCalledOnce();
   });
 
   it('renders primary route links', async () => {

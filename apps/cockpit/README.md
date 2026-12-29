@@ -63,7 +63,8 @@ The "Keep screen on" switch at the bottom of the navigation stops the device fro
 visible (Screen Wake Lock API). It is off by default and stored per device in `localStorage`.
 
 - Browsers release the lock when the page is hidden; Cockpit requests it again when the page becomes visible.
-- The switch shows "Blocked" if the device refuses the lock, for example to save battery.
+- The switch shows "Blocked" and a warning icon if the device refuses the lock, for example to save battery.
+- If the browser blocks `localStorage`, the switch works but does not remember the choice.
 - It is hidden without browser support or HTTPS. Installed apps on iPhone and iPad need iOS/iPadOS 18.4.
 
 ## Styling

@@ -25,34 +25,49 @@ export function useKeepScreenOn(): KeepScreenOn {
   let isWanted = false;
   let isRequesting = false;
   let wakeLock: WakeLockSentinel | undefined;
+  // The page became visible while a request or release from before was still pending, so its failure deserves a new try.
+  let shouldRetry = false;
 
   const isVisible = () => document.visibilityState === 'visible';
 
   const acquire = async () => {
     if (!isWanted || isRequesting || wakeLock || !isVisible()) return;
 
+    shouldRetry = false;
     isRequesting = true;
+    let lock: WakeLockSentinel;
     try {
-      const lock = await navigator.wakeLock.request('screen');
-      if (!isWanted) {
-        void lock.release();
-        return;
-      }
-
-      wakeLock = lock;
-      setIsBlocked(false);
-      // The browser releases the lock when the page is hidden, and the device may do so at any time.
-      lock.addEventListener('release', () => {
-        // A lock that was given up by `releaseLock` may already have a successor.
-        if (wakeLock !== lock) return;
-        wakeLock = undefined;
-        setIsBlocked(isWanted && isVisible());
-      });
+      lock = await navigator.wakeLock.request('screen');
     } catch (error) {
-      setIsBlocked(isWanted && isVisible());
-      getLogger().warn('wake-lock-refused', { reason: toErrorMessage(error) });
-    } finally {
       isRequesting = false;
+      getLogger().warn('wake-lock-refused', { reason: toErrorMessage(error) });
+      onLockMissing();
+      return;
+    }
+    isRequesting = false;
+
+    if (!isWanted) {
+      void lock.release();
+      return;
+    }
+
+    shouldRetry = false;
+    wakeLock = lock;
+    setIsBlocked(false);
+    // The browser releases the lock when the page is hidden, and the device may do so at any time.
+    lock.addEventListener('release', () => {
+      // A lock that was given up by `releaseLock` may already have a successor.
+      if (wakeLock !== lock) return;
+      wakeLock = undefined;
+      onLockMissing();
+    });
+  };
+
+  const onLockMissing = () => {
+    if (shouldRetry) {
+      void acquire();
+    } else {
+      setIsBlocked(isWanted && isVisible());
     }
   };
 
@@ -77,10 +92,13 @@ export function useKeepScreenOn(): KeepScreenOn {
   onSettled(() => {
     if (!('wakeLock' in navigator)) return;
 
-    const onVisibilityChange = () => void acquire();
+    const onVisibilityChange = () => {
+      shouldRetry = isVisible() && (isRequesting || wakeLock !== undefined);
+      void acquire();
+    };
 
     setIsSupported(true);
-    apply(localStorage.getItem(KEEP_SCREEN_ON_STORAGE_KEY) === 'true');
+    apply(readStoredChoice());
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
@@ -96,8 +114,26 @@ export function useKeepScreenOn(): KeepScreenOn {
     isBlocked,
     toggle: () => {
       const enabled = !isWanted;
-      localStorage.setItem(KEEP_SCREEN_ON_STORAGE_KEY, String(enabled));
+      storeChoice(enabled);
       apply(enabled);
     },
   };
+}
+
+// Browsers that block site data throw on every access to `localStorage`; the switch then works without remembering.
+function readStoredChoice(): boolean {
+  try {
+    return localStorage.getItem(KEEP_SCREEN_ON_STORAGE_KEY) === 'true';
+  } catch (error) {
+    getLogger().warn('choice-not-readable', { reason: toErrorMessage(error) });
+    return false;
+  }
+}
+
+function storeChoice(enabled: boolean): void {
+  try {
+    localStorage.setItem(KEEP_SCREEN_ON_STORAGE_KEY, String(enabled));
+  } catch (error) {
+    getLogger().warn('choice-not-stored', { reason: toErrorMessage(error) });
+  }
 }
