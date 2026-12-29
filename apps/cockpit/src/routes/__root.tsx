@@ -17,8 +17,19 @@ const title = 'Central Dashboard';
 
 export const Route = createRootRoute({
   head: () => ({
-    meta: [{ charSet: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }, { title }],
-    links: [{ rel: 'stylesheet', href: appCss }],
+    meta: [
+      { charSet: 'utf-8' },
+      // `cover` lets the background reach the screen edges; PageLayout keeps the content inside of the safe area.
+      { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
+      { title },
+    ],
+    links: [
+      { rel: 'stylesheet', href: appCss },
+      { rel: 'manifest', href: '/manifest.json' },
+      { rel: 'icon', href: '/favicon.ico', sizes: '48x48' },
+      { rel: 'icon', href: '/icons/icon.svg', type: 'image/svg+xml' },
+      { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png' },
+    ],
   }),
   errorComponent: RootErrorBoundary,
   shellComponent: RootDocument,
@@ -31,6 +42,9 @@ function RootDocument(props: ParentProps) {
   return (
     <html lang="en" data-locale={getPageLocale()}>
       <head title={title}>
+        {/* Not in the route's `head`, because the router keeps only one meta tag per name. Same colours as --color-bg. */}
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9eef3" />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0b0a" />
         <HeadContent />
       </head>
       <body>
