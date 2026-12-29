@@ -28,7 +28,7 @@ Project names, targets, and commands are listed in [toolchain](./toolchain.md); 
   - Without either variable, cockpit falls back to the dev stack host ports (`http://localhost:3010` and `http://localhost:3020`).
 - CSRF protection (see [ADR 0003](./adr/0003-csrf-via-tanstack-middleware.md)):
   - `apps/cockpit/src/start.ts` registers TanStack Start's `createCsrfMiddleware` as the first request middleware, before the Sentry middleware.
-  - Solid's server function handler, which runs after the request middleware, has its own check for non-GET calls; the middleware also covers GET server functions.
+  - The middleware is the only check that covers every server function call. Solid's server function handler, which runs after it, checks only non-GET calls, and a percent-encoded base path (`/%5FserverFn/…`) reaches TanStack's own server function handler, which has no check of its own. Keep the middleware registered: `@tanstack/solid-start` adds no default CSRF middleware on this path.
   - Only server function requests are checked. They pass with `Sec-Fetch-Site: same-origin`; without that header, with an `Origin`, or else a `Referer`, on the request's own origin. Everything else, including requests without any of these headers, gets `403 Forbidden`.
   - Page requests and server functions called during server rendering are not checked. Pages and server rendering must not change state on a GET request.
   - Route server handlers (`server.handlers`) are not covered either. A server route that changes state needs its own check or a wider filter.
