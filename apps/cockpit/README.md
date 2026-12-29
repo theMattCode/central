@@ -44,6 +44,19 @@ Pages are laid out mobile first:
 - Inside a section, columns follow the section's width through container queries (`@md:`, `@4xl:`, ...), not the
   viewport, so a form looks the same in a narrow column on desktop and on a phone.
 
+## Installable App
+
+Cockpit is a progressive web app that opens in its own window without browser UI (`public/manifest.json`):
+
+- iPhone and iPad: Safari, Share, "Add to Home Screen". Android: Chrome menu, "Install app". Desktop: install icon in the
+  address bar of Chrome or Edge, or "Add to Dock" in Safari on macOS.
+- Installation needs HTTPS (or `localhost`), which Tailscale Serve provides. The device must be connected to the tailnet.
+- There is no service worker, so the app does not work offline and always shows the deployed version.
+- The PNG icons and `favicon.ico` in `public/` are rendered from `public/icons/icon.svg` and `icon-maskable.svg` (more
+  margin and no rounded corners, also used for `apple-touch-icon.png`). Render them again after changing the SVGs, for
+  example on macOS with `sips -s format png -z 512 512 icon.svg --out icon-512.png`.
+- `PageLayout` keeps content inside of the safe area. Overlays with `position: fixed` have to do this themselves.
+
 ## Styling
 
 The cockpit uses a moulded glass look defined in `src/styles.css`:
