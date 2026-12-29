@@ -35,7 +35,7 @@ export function useKeepScreenOn(): KeepScreenOn {
     try {
       const lock = await navigator.wakeLock.request('screen');
       if (!isWanted) {
-        await lock.release();
+        void lock.release();
         return;
       }
 
@@ -43,6 +43,8 @@ export function useKeepScreenOn(): KeepScreenOn {
       setIsBlocked(false);
       // The browser releases the lock when the page is hidden, and the device may do so at any time.
       lock.addEventListener('release', () => {
+        // A lock that was given up by `releaseLock` may already have a successor.
+        if (wakeLock !== lock) return;
         wakeLock = undefined;
         setIsBlocked(isWanted && isVisible());
       });
@@ -54,6 +56,13 @@ export function useKeepScreenOn(): KeepScreenOn {
     }
   };
 
+  /** Forgets the lock right away, so that a new one can be requested while the release is still pending. */
+  const releaseLock = () => {
+    const lock = wakeLock;
+    wakeLock = undefined;
+    void lock?.release();
+  };
+
   const apply = (enabled: boolean) => {
     isWanted = enabled;
     setIsEnabled(enabled);
@@ -61,7 +70,7 @@ export function useKeepScreenOn(): KeepScreenOn {
       void acquire();
     } else {
       setIsBlocked(false);
-      void wakeLock?.release();
+      releaseLock();
     }
   };
 
@@ -77,7 +86,7 @@ export function useKeepScreenOn(): KeepScreenOn {
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       isWanted = false;
-      void wakeLock?.release();
+      releaseLock();
     };
   });
 
