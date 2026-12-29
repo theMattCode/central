@@ -34,7 +34,7 @@ Project names, targets, and commands are listed in [toolchain](./toolchain.md); 
   - Route server handlers (`server.handlers`) are not covered either. A server route that changes state needs its own check or a wider filter.
   - Rejections are plain responses, not errors, so they are not reported to Sentry.
   - Production limitation: behind Tailscale Serve and Nginx the request URL is `http://` while the browser is on `https://`, so the `Origin` and `Referer` fallback fails and browsers that do not send `Sec-Fetch-Site` (for example Safari before 16.4) cannot call server functions, not even the POST calls that Solid's own check would accept. Forwarding the original protocol in Nginx or passing an explicit `origin` would lift this.
-  - A DNS-rebinding page counts as same-origin, so the protection relies on plain HTTP being reachable only on loopback (`GATEWAY_BIND` stays `127.0.0.1`) and on Tailscale Serve's TLS.
+  - A DNS-rebinding page counts as same-origin, so the protection relies on plain HTTP being reachable only on loopback (`GATEWAY_BIND` stays `127.0.0.1`), on Tailscale Serve's TLS and on no browser running on the production host itself, because neither Nginx nor srvx checks the `Host` header.
 
 ### Backend Service (`services/backend`)
 
