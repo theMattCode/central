@@ -81,7 +81,8 @@ describe('AccountsPage', () => {
   const reorderAccountsMock = vi.fn<FinanceClient['reorderAccounts']>();
 
   const financeClientMock: FinanceClient = {
-    getTransactions: () => Promise.reject(new Error('not used by accounts')),
+    getCategories: () => Promise.reject(new Error('not used by accounts')),
+    getLedgerEntries: () => Promise.reject(new Error('not used by accounts')),
     getAccounts: (date, options) => getAccountsMock(date, options),
     createAccount: (input) => createAccountMock(input),
     updateAccount: (id, input) => updateAccountMock(id, input),

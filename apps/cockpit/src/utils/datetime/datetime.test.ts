@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatDateTime, getCurrentDate, getCurrentMonthRange, isInDateRange } from '@/utils/datetime/datetime.ts';
+import {
+  addMonths,
+  formatDateTime,
+  formatMonth,
+  getCurrentDate,
+  getMonthRange,
+  isInDateRange,
+} from '@/utils/datetime/datetime.ts';
 
 describe('datetime', () => {
   beforeEach(() => {
@@ -17,11 +24,26 @@ describe('datetime', () => {
     expect(getCurrentDate('Europe/Berlin')).toBe('2026-06-01');
   });
 
-  it('starts the range on the first day of the month in the given time zone', () => {
-    vi.setSystemTime('2026-11-30T23:30:00Z');
+  it.each([
+    ['2026-11-30', { from: '2026-11-01', to: '2026-11-30' }],
+    ['2026-12-01', { from: '2026-12-01', to: '2026-12-31' }],
+    ['2027-02-10', { from: '2027-02-01', to: '2027-02-28' }],
+    ['2028-02-10', { from: '2028-02-01', to: '2028-02-29' }],
+  ])('returns the whole month of %s', (date, range) => {
+    expect(getMonthRange(date)).toEqual(range);
+  });
 
-    expect(getCurrentMonthRange('UTC')).toEqual({ from: '2026-11-01', to: '2026-11-30' });
-    expect(getCurrentMonthRange('Europe/Berlin')).toEqual({ from: '2026-12-01', to: '2026-12-01' });
+  it.each([
+    ['2026-12-01', 1, '2027-01-01'],
+    ['2027-01-01', -1, '2026-12-01'],
+    ['2026-05-31', 1, '2026-06-01'],
+  ])('moves %s by %i month to the first day %s', (date, months, expected) => {
+    expect(addMonths(date, months)).toBe(expected);
+  });
+
+  it('formats a month in the given locale', () => {
+    expect(formatMonth('2026-03-01', 'de-DE')).toBe('März 2026');
+    expect(formatMonth('2026-03-31', 'en-US')).toBe('March 2026');
   });
 
   it.each([

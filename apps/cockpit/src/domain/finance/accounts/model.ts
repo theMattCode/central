@@ -36,7 +36,7 @@ export type FinancialAccount = Readonly<{
 
 export type AccountBalance = Readonly<{
   current: MoneyAmount;
-  /** Only present if transactions are recorded for the rest of the month. */
+  /** Only present if ledger entries are recorded for the rest of the month. */
   monthEndForecast: (MoneyAmount & Readonly<{ date: IsoDate }>) | null;
 }>;
 

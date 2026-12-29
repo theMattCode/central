@@ -6,8 +6,8 @@ use crate::domains::finance::accounts::{
     FinancialAccount, FinancialAccountDraft, FinancialAccountStore, FinancialAccountWithBalance,
 };
 use crate::domains::finance::contracts::FinanceDataStore;
-use crate::domains::finance::model::{
-    TransactionDraft, TransactionListResponse, TransactionResponse, TransactionsQuery,
+use crate::domains::finance::ledger::{
+    LedgerEntriesQuery, LedgerEntry, LedgerEntryDraft, LedgerEntryListResponse,
 };
 use crate::domains::finance::service::FinanceService;
 use crate::error::ApiError;
@@ -33,29 +33,33 @@ impl UnusedFinanceStore {
 
 #[async_trait::async_trait]
 impl FinanceDataStore for UnusedFinanceStore {
-    async fn list_transactions(
+    async fn list_ledger_entries(
         &self,
-        _query: &TransactionsQuery,
-    ) -> Result<TransactionListResponse, ApiError> {
+        _query: &LedgerEntriesQuery,
+    ) -> Result<LedgerEntryListResponse, ApiError> {
         Err(self.unexpected_call())
     }
 
-    async fn create_transaction(
+    async fn create_ledger_entry(
         &self,
-        _draft: &TransactionDraft,
-    ) -> Result<TransactionResponse, ApiError> {
+        _draft: &LedgerEntryDraft,
+    ) -> Result<LedgerEntry, ApiError> {
         Err(self.unexpected_call())
     }
 
-    async fn update_transaction(
+    async fn update_ledger_entry(
         &self,
         _id: &str,
-        _draft: &TransactionDraft,
-    ) -> Result<TransactionResponse, ApiError> {
+        _draft: &LedgerEntryDraft,
+    ) -> Result<LedgerEntry, ApiError> {
         Err(self.unexpected_call())
     }
 
-    async fn delete_transaction(&self, _id: &str) -> Result<(), ApiError> {
+    async fn delete_ledger_entry(&self, _id: &str) -> Result<(), ApiError> {
+        Err(self.unexpected_call())
+    }
+
+    async fn list_category_names(&self) -> Result<Vec<String>, ApiError> {
         Err(self.unexpected_call())
     }
 }

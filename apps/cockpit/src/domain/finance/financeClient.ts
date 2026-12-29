@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/solid-start';
 import { fetchJson, resolveBackendBaseUrl } from '@/utils/backend.ts';
-import type { Summary, Transaction } from '@/domain/finance/transactions/model.ts';
+import type { LedgerEntry, Summary } from '@/domain/finance/transactions/model.ts';
 import {
   type FinancialAccount,
   type FinancialAccountInput,
@@ -13,7 +13,9 @@ import {
 import { isIsoDate, isIsoDateRange, type IsoDate, type IsoDateRange } from '@/utils/datetime/datetime.ts';
 
 export interface FinanceClient {
-  getTransactions(input: IsoDateRange, options?: { signal?: AbortSignal }): Promise<TransactionsResponse>;
+  getLedgerEntries(input: IsoDateRange, options?: { signal?: AbortSignal }): Promise<LedgerEntriesResponse>;
+  /** Names of all categories, regardless of any dates. */
+  getCategories(options?: { signal?: AbortSignal }): Promise<string[]>;
   /** All accounts with their balance on `date`. */
   getAccounts(date: IsoDate, options?: { signal?: AbortSignal }): Promise<FinancialAccountWithBalance[]>;
   createAccount(input: FinancialAccountInput): Promise<FinancialAccount>;
@@ -24,36 +26,43 @@ export interface FinanceClient {
 }
 
 // TODO remove export (once api.ts is migrated to finance client)
-export function getFinanceURL(): URL {
-  return new URL('api/v1/finance/transactions', resolveBackendBaseUrl());
+export function getLedgerEntriesURL(): URL {
+  return new URL('api/v1/finance/ledger-entries', resolveBackendBaseUrl());
 }
 
 function getAccountsURL(path = ''): URL {
   return new URL(`api/v1/finance/accounts${path}`, resolveBackendBaseUrl());
 }
 
-export interface TransactionsResponse extends IsoDateRange {
+export interface LedgerEntriesResponse extends IsoDateRange {
   summary: Summary;
-  transactions: Transaction[];
+  entries: LedgerEntry[];
 }
 
-async function requestTransactions(from: string, to: string): Promise<TransactionsResponse> {
-  const url = getFinanceURL();
+async function requestLedgerEntries(from: string, to: string): Promise<LedgerEntriesResponse> {
+  const url = getLedgerEntriesURL();
   url.searchParams.set('from', from);
   url.searchParams.set('to', to);
-  return fetchJson<TransactionsResponse>(url);
+  return fetchJson<LedgerEntriesResponse>(url);
 }
 
-function validateTransactionsParameters(input: unknown): IsoDateRange {
+function validateLedgerEntriesParameters(input: unknown): IsoDateRange {
   if (!isIsoDateRange(input)) {
-    throw new Error(`invalid transactions parameters: ${input}`);
+    throw new Error(`invalid ledger entries parameters: ${input}`);
   }
   return input;
 }
 
-const fetchTransactions = createServerFn({ method: 'GET' })
-  .validator(validateTransactionsParameters)
-  .handler(async ({ data }) => requestTransactions(data.from, data.to));
+const fetchLedgerEntries = createServerFn({ method: 'GET' })
+  .validator(validateLedgerEntriesParameters)
+  .handler(async ({ data }) => requestLedgerEntries(data.from, data.to));
+
+const fetchCategories = createServerFn({ method: 'GET' }).handler(async () => {
+  const response = await fetchJson<{ categories: string[] }>(
+    new URL('api/v1/finance/categories', resolveBackendBaseUrl()),
+  );
+  return response.categories;
+});
 
 export function validateBalanceDate(input: unknown): IsoDate {
   if (!isIsoDate(input)) {
@@ -113,7 +122,8 @@ const putAccountOrder = createServerFn({ method: 'POST' })
   });
 
 export const DEFAULT_FINANCE_CLIENT: FinanceClient = {
-  getTransactions: ({ from, to }, { signal } = {}) => fetchTransactions({ data: { from, to }, signal }),
+  getLedgerEntries: ({ from, to }, { signal } = {}) => fetchLedgerEntries({ data: { from, to }, signal }),
+  getCategories: ({ signal } = {}) => fetchCategories({ signal }),
   getAccounts: (date, { signal } = {}) => fetchAccounts({ data: date, signal }),
   createAccount: (input) => postAccount({ data: input }),
   updateAccount: (id, account) => putAccount({ data: { id, account } }),

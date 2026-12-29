@@ -20,7 +20,7 @@ boundary inside of `Loading`. Tests named `*.ssr.test.tsx` run with Solid's serv
 Current primary routes:
 
 - `/` for the overview dashboard
-- `/finance/transactions` for income and expense management
+- `/finance/transactions` for income, expenses, transfers, and refunds
 - `/finance/accounts` for financial account management
 - `/jarvis` for the dedicated Jarvis workspace (not in the navigation yet)
 
@@ -51,6 +51,8 @@ The cockpit uses a moulded glass look defined in `src/styles.css`:
 - `--glass-*` tokens hold the translucent fills, rim lights and shadows for light and dark mode.
 - `glass-panel` (sections, drawers) and `glass-control` (buttons, form fields) live in the `components` layer, so
   utilities on the same element (border width/colour, tints) still override them.
+- In light mode, panels are nearly flat and controls are slightly recessed: the same white rim as the panels and a darker
+  fill, which sets them apart. In dark mode, controls are raised.
 - `glass-panel` blurs its backdrop. A `backdrop-filter` makes the panel the containing block of `position: fixed`
   descendants, so render overlays (dialogs, popovers) outside of panels, e.g. through a `Portal`.
 - `glass-tray` is the recessed, unblurred content area that the panels float on.
@@ -139,14 +141,22 @@ The `/finance/accounts` route manages financial accounts:
   [`@dnd-kit/dom`](https://dndkit.com/), wired up directly because `@dnd-kit/solid` does not support SolidJS 2 yet).
   The new order shows immediately and rolls back if saving fails.
 
-The `/finance/transactions` route manages manual income and expense transactions:
+The `/finance/transactions` route manages income, expenses, transfers, and refunds (ledger entries in code and API):
 
-- The page supports date-range filtering, creating, editing, and deleting transactions, and an income/expense/net
-  summary.
-- Every transaction is booked on a financial account. The account picker offers active `EUR` accounts and keeps an
-  already assigned archived account when editing.
-- The list starts with the current month up to today. After saving a transaction with another date, a notice tells that
-  the list does not show it.
+- The page shows one whole month, including transactions after today, with an income/expense/net summary. It starts with
+  the current month. After saving a transaction with a date in another month, a notice tells that the list does not show
+  it.
+- The form is above the month selection and does not depend on it: it keeps its input when the month changes or fails to
+  load.
+- The form shows the fields of the selected type. Switching the type keeps the values, but only the fields of the type
+  are saved.
+- The category field lists all categories on click and accepts new names. If the suggestions fail to load,
+  the form works without them.
+- Transfers have a source and a destination account and no category. The list shows them without a sign, because they
+  change neither income nor expenses.
+- The refund action on an expense fills in the form and links the refund to the expense. Refunds can also be recorded
+  without a link.
+- The account pickers offer active `EUR` accounts and keep an already assigned archived account when editing.
 - Amounts can be entered with a decimal comma (`1234,50`) or point (`1234.50`), without thousands separators.
 - Amounts and dates are displayed in the browser's locale (`useLocale`). Amounts are sent as decimal strings while backend
   persistence uses integer minor units.

@@ -11,7 +11,7 @@ The service is intentionally modular: shared process concerns live at the servic
 - `src/http`: integrated HTTP API router, health endpoint, CORS, and tracing middleware.
 - `src/context.rs`: request state shared by domain routers.
 - `src/error.rs`: shared application errors and HTTP mapping.
-- `src/domains/finance`: cash transaction domain model, use case, PostgreSQL repository, and HTTP routes.
+- `src/domains/finance`: account and ledger entry domain model, use case, PostgreSQL repository, and HTTP routes.
 - `src/domains/weather`: weather domain model, use case, Open-Meteo adapter, PostgreSQL repository, and HTTP routes.
 
 ## API
@@ -28,18 +28,30 @@ The service is intentionally modular: shared process concerns live at the servic
 - `PUT /api/v1/finance/accounts/order` (body `{ "accountIds": [...] }` with every active account exactly once)
 - `POST /api/v1/finance/accounts/:id/archive`
 - `POST /api/v1/finance/accounts/:id/restore`
-- `GET /api/v1/finance/transactions?from=2026-05-01&to=2026-05-31`
-- `POST /api/v1/finance/transactions`
-- `PUT /api/v1/finance/transactions/:id`
-- `DELETE /api/v1/finance/transactions/:id`
+- `GET /api/v1/finance/categories` (names of the active top-level categories; they are created by saving ledger entries)
+- `GET /api/v1/finance/ledger-entries?from=2026-05-01&to=2026-05-31`
+- `POST /api/v1/finance/ledger-entries`
+- `PUT /api/v1/finance/ledger-entries/:id`
+- `DELETE /api/v1/finance/ledger-entries/:id`
 
-Finance manages financial accounts and the manual income and expense transactions booked on them. Every transaction
-needs a `financialAccountId`; new transactions only accept active `EUR` accounts. Amounts are exposed as decimal
-strings and stored in PostgreSQL as positive minor units.
+Finance manages financial accounts and the ledger entries booked on them. Amounts are exposed as decimal strings and
+stored in PostgreSQL as positive minor units. The `entryKind` decides which fields a ledger entry has besides
+`transactionDate`, `amount`, and the optional `note`; other fields are rejected:
+
+| Field                  | `income`, `expense` | `expense_reversal`   | `transfer`          |
+| ---------------------- | ------------------- | -------------------- | ------------------- |
+| `description`          | required            | required             | optional            |
+| `category`             | required on `POST`  | optional             | -                   |
+| `financialAccountId`   | required            | required             | source account      |
+| `transferAccountId`    | -                   | -                    | destination account |
+| `relatedLedgerEntryId` | -                   | optional, an expense | -                   |
+
+New entries only accept active `EUR` accounts; an existing entry may keep an account that has been archived since. The
+`summary` of the list subtracts reversals from the expenses and ignores transfers.
 
 Creating and updating an account accept `"openingBalance": { "amount": "-1234.50", "date": "2026-12-01" }`. The amount is
 signed. Updating replaces the account, so a missing or `null` opening balance removes a stored one. Only the account list
-returns the `balance`: `current` on the requested date and `monthEndForecast` if transactions are recorded after that date
+returns the `balance`: `current` on the requested date and `monthEndForecast` if ledger entries are recorded after that date
 in the same month. It is `null` without an opening balance and before its date. See the [finance domain](../../docs/domains/finance.md).
 
 ### Weather Domain

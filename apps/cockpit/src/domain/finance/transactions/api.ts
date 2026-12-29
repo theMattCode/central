@@ -1,112 +1,103 @@
 import { createServerFn } from '@tanstack/solid-start';
-import type { TransactionInput, Transaction } from '@/domain/finance/transactions/model.ts';
+import {
+  LEDGER_ENTRY_KINDS,
+  type LedgerEntry,
+  type LedgerEntryInput,
+  type LedgerEntryKind,
+} from '@/domain/finance/transactions/model.ts';
 import { assertSuccess, fetchJson } from '@/utils/backend.ts';
-import { getFinanceURL } from '@/domain/finance/financeClient.ts';
+import { getLedgerEntriesURL } from '@/domain/finance/financeClient.ts';
 
-type UpdateTransactionInput = TransactionInput & {
+type LedgerEntryIdInput = {
   id: string;
 };
 
-type DeleteTransactionInput = {
-  id: string;
-};
+type UpdateLedgerEntryInput = LedgerEntryInput & LedgerEntryIdInput;
 
-export function getTransactionURL(id: string): URL {
-  const url = getFinanceURL();
+export function getLedgerEntryURL(id: string): URL {
+  const url = getLedgerEntriesURL();
   url.pathname = `${url.pathname}/${encodeURIComponent(id)}`;
   return url;
 }
 
-export function validateTransactionInput(input: unknown): TransactionInput {
-  if (!input || typeof input !== 'object') {
-    throw new Error('Invalid cash transaction payload.');
-  }
-
-  const value = input as Partial<TransactionInput>;
+/** Shape check for server function input; the backend owns the business validation. */
+export function validateLedgerEntryInput(input: unknown): LedgerEntryInput {
+  const value = (input ?? {}) as Partial<Record<keyof LedgerEntryInput, unknown>>;
   if (
-    (value.direction !== 'income' && value.direction !== 'expense') ||
+    !LEDGER_ENTRY_KINDS.includes(value.entryKind as LedgerEntryKind) ||
     typeof value.transactionDate !== 'string' ||
     typeof value.amount !== 'string' ||
-    typeof value.description !== 'string' ||
-    (value.category !== undefined && typeof value.category !== 'string') ||
-    (value.note !== undefined && typeof value.note !== 'string') ||
+    !isOptionalString(value.description) ||
+    !isOptionalString(value.category) ||
+    !isOptionalString(value.note) ||
     typeof value.financialAccountId !== 'string' ||
-    !value.financialAccountId
+    !value.financialAccountId ||
+    !isOptionalString(value.transferAccountId) ||
+    (value.entryKind === 'transfer' && !value.transferAccountId) ||
+    !isOptionalString(value.relatedLedgerEntryId)
   ) {
-    throw new Error('Invalid cash transaction payload.');
+    throw new Error('Invalid ledger entry payload.');
   }
 
   return {
-    direction: value.direction,
+    entryKind: value.entryKind as LedgerEntryKind,
     transactionDate: value.transactionDate,
     amount: value.amount,
     description: value.description,
     category: value.category,
     note: value.note,
     financialAccountId: value.financialAccountId,
+    transferAccountId: value.transferAccountId,
+    relatedLedgerEntryId: value.relatedLedgerEntryId,
   };
 }
 
-function validateUpdateTransactionInput(input: unknown): UpdateTransactionInput {
-  if (!input || typeof input !== 'object') {
-    throw new Error('Invalid cash transaction payload.');
-  }
-
-  const value = input as Partial<UpdateTransactionInput>;
-  if (typeof value.id !== 'string' || !value.id) {
-    throw new Error('Invalid cash transaction payload.');
-  }
-
-  return {
-    id: value.id,
-    ...validateTransactionInput(input),
-  };
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string';
 }
 
-function validateDeleteTransactionInput(input: unknown): DeleteTransactionInput {
-  if (!input || typeof input !== 'object') {
-    throw new Error('Invalid cash transaction payload.');
-  }
-
-  const value = input as Partial<DeleteTransactionInput>;
+function validateLedgerEntryIdInput(input: unknown): LedgerEntryIdInput {
+  const value = (input ?? {}) as Partial<Record<keyof LedgerEntryIdInput, unknown>>;
   if (typeof value.id !== 'string' || !value.id) {
-    throw new Error('Invalid cash transaction payload.');
+    throw new Error('Invalid ledger entry payload.');
   }
 
   return { id: value.id };
 }
 
-async function requestCreateCashTransaction(input: TransactionInput): Promise<Transaction> {
-  const url = getFinanceURL();
+function validateUpdateLedgerEntryInput(input: unknown): UpdateLedgerEntryInput {
+  return { ...validateLedgerEntryIdInput(input), ...validateLedgerEntryInput(input) };
+}
 
-  return fetchJson<Transaction>(url, {
+async function requestCreateLedgerEntry(input: LedgerEntryInput): Promise<LedgerEntry> {
+  return fetchJson<LedgerEntry>(getLedgerEntriesURL(), {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
-async function requestUpdateCashTransaction(input: UpdateTransactionInput): Promise<Transaction> {
-  const { id, ...transaction } = input;
+async function requestUpdateLedgerEntry(input: UpdateLedgerEntryInput): Promise<LedgerEntry> {
+  const { id, ...entry } = input;
 
-  return fetchJson<Transaction>(getTransactionURL(id), {
+  return fetchJson<LedgerEntry>(getLedgerEntryURL(id), {
     method: 'PUT',
-    body: JSON.stringify(transaction),
+    body: JSON.stringify(entry),
   });
 }
 
-async function requestDeleteCashTransaction(input: DeleteTransactionInput): Promise<void> {
-  const response = await fetch(getTransactionURL(input.id), { method: 'DELETE' });
+async function requestDeleteLedgerEntry(input: LedgerEntryIdInput): Promise<void> {
+  const response = await fetch(getLedgerEntryURL(input.id), { method: 'DELETE' });
   await assertSuccess(response);
 }
 
-export const createCashTransaction = createServerFn({ method: 'POST' })
-  .validator(validateTransactionInput)
-  .handler(async ({ data }) => requestCreateCashTransaction(data));
+export const createLedgerEntry = createServerFn({ method: 'POST' })
+  .validator(validateLedgerEntryInput)
+  .handler(async ({ data }) => requestCreateLedgerEntry(data));
 
-export const updateCashTransaction = createServerFn({ method: 'POST' })
-  .validator(validateUpdateTransactionInput)
-  .handler(async ({ data }) => requestUpdateCashTransaction(data));
+export const updateLedgerEntry = createServerFn({ method: 'POST' })
+  .validator(validateUpdateLedgerEntryInput)
+  .handler(async ({ data }) => requestUpdateLedgerEntry(data));
 
-export const deleteCashTransaction = createServerFn({ method: 'POST' })
-  .validator(validateDeleteTransactionInput)
-  .handler(async ({ data }) => requestDeleteCashTransaction(data));
+export const deleteLedgerEntry = createServerFn({ method: 'POST' })
+  .validator(validateLedgerEntryIdInput)
+  .handler(async ({ data }) => requestDeleteLedgerEntry(data));

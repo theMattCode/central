@@ -8,21 +8,22 @@ import {
   type Accessor,
   type Store,
 } from 'solid-js';
-import type { Summary, Transaction, TransactionInput } from '@/domain/finance/transactions/model.ts';
+import { createTemporaryId } from '@/domain/finance/transactions/model.ts';
+import type {
+  LedgerEntry,
+  LedgerEntryInput,
+  RelatedLedgerEntry,
+  Summary,
+} from '@/domain/finance/transactions/model.ts';
 import { useFinanceClient } from '@/domain/finance/FinanceClientContext.tsx';
-import {
-  createCashTransaction,
-  deleteCashTransaction,
-  updateCashTransaction,
-} from '@/domain/finance/transactions/api.ts';
+import { createLedgerEntry, deleteLedgerEntry, updateLedgerEntry } from '@/domain/finance/transactions/api.ts';
 import { getLogger } from '@/domain/finance/log.ts';
 import { isInDateRange, type IsoDateRange } from '@/utils/datetime/datetime.ts';
 import { toAsyncResult, unwrapResult, type AsyncResult } from '@/utils/asyncResult.ts';
 
 export interface TransactionsData {
-  categories: string[];
   summary: Summary;
-  transactions: Transaction[];
+  entries: LedgerEntry[];
 }
 
 /**
@@ -30,17 +31,17 @@ export interface TransactionsData {
  * as `error`.
  */
 export interface TransactionsResource {
-  create: (input: TransactionInput) => Promise<void>;
+  create: (input: LedgerEntryInput) => Promise<void>;
   /** Reading a property throws the error of a failed request. */
   data: Store<TransactionsData>;
-  delete: (transaction: Transaction) => Promise<void>;
+  delete: (entry: LedgerEntry) => Promise<void>;
   /** Error of the latest request for the transactions. */
   error: Accessor<Error | undefined>;
   isMutating: Accessor<boolean>;
   isRefreshing: Accessor<boolean>;
   /** Resolves even if the request fails; the failure is available as `error`. */
   reload: () => Promise<void>;
-  update: (id: string, input: TransactionInput) => Promise<void>;
+  update: (id: string, input: LedgerEntryInput) => Promise<void>;
 }
 
 const EMPTY_SUMMARY: Summary = {
@@ -56,28 +57,24 @@ export function useTransactions(dateRange: IsoDateRange): TransactionsResource {
       const range = { from: dateRange.from, to: dateRange.to };
       return toAsyncResult(
         async () => {
-          const response = await financeClient.getTransactions(range);
+          const response = await financeClient.getLedgerEntries(range);
           return {
-            transactions: response.transactions,
+            entries: response.entries,
             summary: response.summary,
-            categories: extractCategories(response.transactions),
           };
         },
         (error) => getLogger().error('transactions-refresh-failed', range, error),
       );
     },
-    { value: { transactions: [], summary: EMPTY_SUMMARY, categories: [] }, error: undefined },
+    { value: { entries: [], summary: EMPTY_SUMMARY }, error: undefined },
     { name: 'transactions' },
   );
   const data: Store<TransactionsData> = {
-    get categories() {
-      return unwrapResult(result).categories;
-    },
     get summary() {
       return unwrapResult(result).summary;
     },
-    get transactions() {
-      return unwrapResult(result).transactions;
+    get entries() {
+      return unwrapResult(result).entries;
     },
   };
   const setData = (change: (current: TransactionsData) => void) =>
@@ -91,86 +88,115 @@ export function useTransactions(dateRange: IsoDateRange): TransactionsResource {
     yield refresh(result);
   });
 
-  const create = action(function* (input: TransactionInput) {
+  const create = action(function* (input: LedgerEntryInput) {
     setIsMutating(true);
     affects(result);
-    const now = new Date().toISOString();
-    const optimisticTransaction: Transaction = {
-      ...input,
-      id: `optimistic-${crypto.randomUUID()}`,
-      currencyCode: data.summary.netTotal.currencyCode,
-      // The account name arrives with the refreshed server data.
-      financialAccountName: '',
-      createdAt: now,
-      updatedAt: now,
-    };
     setData((current) => {
       if (!isInDateRange(input.transactionDate, dateRange)) return;
-      current.transactions.unshift(optimisticTransaction);
-      updateDerivedData(current);
+      current.entries.unshift(toOptimisticEntry(input, current));
+      updateSummary(current);
     });
-    yield createCashTransaction({ data: input });
+    yield createLedgerEntry({ data: input });
     yield refresh(result);
   });
 
-  const update = action(function* (id: string, input: TransactionInput) {
+  const update = action(function* (id: string, input: LedgerEntryInput) {
     setIsMutating(true);
     affects(result);
     setData((current) => {
-      const index = current.transactions.findIndex((transaction) => transaction.id === id);
+      const index = current.entries.findIndex((entry) => entry.id === id);
       if (index < 0) return;
+      const updated = toOptimisticEntry(input, current, current.entries[index]);
       if (isInDateRange(input.transactionDate, dateRange)) {
-        current.transactions[index] = {
-          ...current.transactions[index],
-          ...input,
-          updatedAt: new Date().toISOString(),
-        };
+        current.entries[index] = updated;
       } else {
-        current.transactions.splice(index, 1);
+        current.entries.splice(index, 1);
       }
-      updateDerivedData(current);
+      updateLinks(current, id, updated.entryKind === 'expense' ? toRelatedEntry(updated) : null);
+      updateSummary(current);
     });
-    yield updateCashTransaction({ data: { id, ...input } });
+    yield updateLedgerEntry({ data: { id, ...input } });
     yield refresh(result);
   });
 
-  const remove = action(function* (transaction: Transaction) {
+  const remove = action(function* (entry: LedgerEntry) {
     setIsMutating(true);
     affects(result);
     setData((current) => {
-      current.transactions = current.transactions.filter((candidate) => candidate.id !== transaction.id);
-      updateDerivedData(current);
+      current.entries = current.entries.filter((candidate) => candidate.id !== entry.id);
+      updateLinks(current, entry.id, null);
+      updateSummary(current);
     });
-    yield deleteCashTransaction({ data: { id: transaction.id } });
+    yield deleteLedgerEntry({ data: { id: entry.id } });
     yield refresh(result);
   });
 
   return {
     create: async (input) => void (await create(input)),
     data,
-    delete: async (transaction) => void (await remove(transaction)),
+    delete: async (entry) => void (await remove(entry)),
     error: () => result.error,
     isMutating,
-    isRefreshing: () => isPending(() => data.transactions),
+    isRefreshing: () => isPending(() => data.entries),
     reload: async () => void (await reload()),
     update: async (id, input) => void (await update(id, input)),
   };
 }
 
-function updateDerivedData(data: TransactionsData): void {
-  data.categories = extractCategories(data.transactions);
-  data.summary = calculateSummary(data.transactions, data.summary.netTotal.currencyCode);
+function toRelatedEntry(expense: LedgerEntry): RelatedLedgerEntry {
+  return { id: expense.id, description: expense.description, transactionDate: expense.transactionDate };
 }
 
-function calculateSummary(transactions: Transaction[], currencyCode: string): Summary {
+/** Shows a changed expense in its refunds. `null` removes the links, like the backend does. */
+function updateLinks(data: TransactionsData, expenseId: string, expense: RelatedLedgerEntry | null): void {
+  data.entries = data.entries.map((entry) =>
+    entry.relatedLedgerEntry?.id === expenseId ? { ...entry, relatedLedgerEntry: expense } : entry,
+  );
+}
+
+/** The entry as it is shown until the server data arrives. Names of newly picked accounts are only known then. */
+function toOptimisticEntry(input: LedgerEntryInput, data: TransactionsData, previous?: LedgerEntry): LedgerEntry {
+  const now = new Date().toISOString();
+  const expense = data.entries.find((entry) => entry.id === input.relatedLedgerEntryId);
+  // The expense of an edited refund may belong to another month.
+  const previousExpense = previous?.relatedLedgerEntry;
+  const keepsExpense = previousExpense && previousExpense.id === input.relatedLedgerEntryId;
+
+  return {
+    id: previous?.id ?? createTemporaryId(),
+    entryKind: input.entryKind,
+    transactionDate: input.transactionDate,
+    amount: input.amount,
+    currencyCode: data.summary.netTotal.currencyCode,
+    description: input.description ?? null,
+    category: input.category ?? null,
+    note: input.note ?? null,
+    financialAccountId: input.financialAccountId,
+    financialAccountName:
+      previous?.financialAccountId === input.financialAccountId ? previous.financialAccountName : '…',
+    transferAccountId: input.transferAccountId ?? null,
+    transferAccountName:
+      previous && previous.transferAccountId === input.transferAccountId ? previous.transferAccountName : '…',
+    relatedLedgerEntry: expense ? toRelatedEntry(expense) : keepsExpense ? previousExpense : null,
+    createdAt: previous?.createdAt ?? now,
+    updatedAt: now,
+  };
+}
+
+function updateSummary(data: TransactionsData): void {
+  data.summary = calculateSummary(data.entries, data.summary.netTotal.currencyCode);
+}
+
+function calculateSummary(entries: LedgerEntry[], currencyCode: string): Summary {
   let incomeTotal = 0n;
   let expenseTotal = 0n;
 
-  for (const transaction of transactions) {
-    const amount = toMinorUnits(transaction.amount);
+  for (const entry of entries) {
+    const amount = toMinorUnits(entry.amount);
     if (amount === undefined) continue;
-    if (transaction.direction === 'income') incomeTotal += amount;
-    else expenseTotal += amount;
+    if (entry.entryKind === 'income') incomeTotal += amount;
+    else if (entry.entryKind === 'expense') expenseTotal += amount;
+    else if (entry.entryKind === 'expense_reversal') expenseTotal -= amount;
   }
 
   return {
@@ -193,10 +219,4 @@ function formatMinorUnits(value: bigint): string {
   const sign = value < 0n ? '-' : '';
   const absolute = value < 0n ? -value : value;
   return `${sign}${absolute / 100n}.${String(absolute % 100n).padStart(2, '0')}`;
-}
-
-function extractCategories(transactions: Transaction[]): string[] {
-  return Array.from(new Set(transactions.map((transaction) => transaction.category).filter(Boolean) as string[])).sort(
-    (left, right) => left.localeCompare(right),
-  );
 }

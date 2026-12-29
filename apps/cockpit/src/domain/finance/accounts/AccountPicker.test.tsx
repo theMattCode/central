@@ -56,6 +56,14 @@ describe('AccountPicker', () => {
     expect((screen.getByLabelText('Account') as HTMLSelectElement).value).toBe('old');
   });
 
+  it('can be labelled for one side of a transfer', () => {
+    render(() => (
+      <AccountPicker label="To account" currencyCode="EUR" accounts={ACCOUNTS} value="cash" onChange={() => {}} />
+    ));
+
+    expect((screen.getByLabelText('To account') as HTMLSelectElement).value).toBe('cash');
+  });
+
   it('reports the selected account id', async () => {
     const onChange = vi.fn();
     render(() => <AccountPicker currencyCode="EUR" accounts={ACCOUNTS} value="" onChange={onChange} />);

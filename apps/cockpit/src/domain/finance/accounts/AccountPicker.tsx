@@ -1,24 +1,29 @@
-import { createMemo, For, Show } from 'solid-js';
+import { createEffect, createMemo, For, Show } from 'solid-js';
 import { Link } from '@tanstack/solid-router';
+import { Select } from '@/components/Select/Select.tsx';
 import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
 
 type Props = {
   /** `null` while the accounts are loading or after loading failed. */
   accounts: FinancialAccount[] | null;
   error?: string | null;
+  /** Tells the two accounts of a transfer apart; `Account` by default. */
+  label?: string;
   /** Only accounts in this currency can be picked. */
   currencyCode: string;
+  /** Clears an archived account, for new entries that take over the account of another entry. */
+  rejectArchived?: boolean;
   value: string;
   onChange: (accountId: string) => void;
 };
 
-const SELECT_CLASS_NAME = 'w-full rounded-md glass-control px-3 py-2 text-(--color-txt) disabled:opacity-60';
-
 /**
  * Picks the financial account a new entry is booked on. Only active accounts are offered; an
- * account that is already assigned stays selectable even if it has been archived since.
+ * account that is already assigned stays selectable even if it has been archived since, unless
+ * `rejectArchived` is set.
  */
 export function AccountPicker(props: Props) {
+  const label = () => props.label ?? 'Account';
   const selectable = createMemo(() =>
     (props.accounts ?? []).filter(
       (account) => account.status === 'active' && account.primaryCurrencyCode === props.currencyCode,
@@ -28,6 +33,13 @@ export function AccountPicker(props: Props) {
     props.accounts?.find((account) => account.id === props.value && !selectable().includes(account)),
   );
 
+  createEffect(
+    () => props.rejectArchived && assigned()?.status === 'archived',
+    (isRejected) => {
+      if (isRejected) props.onChange('');
+    },
+  );
+
   return (
     <Show
       when={props.accounts}
@@ -35,10 +47,10 @@ export function AccountPicker(props: Props) {
         // Disabled until the accounts are known; submitting without an account is caught when building the input.
         <div class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
           <label class="flex flex-col gap-1">
-            Account
-            <select disabled class={SELECT_CLASS_NAME}>
+            {label()}
+            <Select disabled>
               <option value="">{props.error ? 'No accounts' : 'Loading accounts...'}</option>
-            </select>
+            </Select>
           </label>
           <Show when={props.error}>
             <span role="alert" class="text-red-600 dark:text-red-300">
@@ -60,9 +72,9 @@ export function AccountPicker(props: Props) {
         }
       >
         <label class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
-          Account
+          {label()}
           {/* Options carry the selection so it survives the options rendering after the select. */}
-          <select required class={SELECT_CLASS_NAME} onChange={(event) => props.onChange(event.currentTarget.value)}>
+          <Select required onChange={(event) => props.onChange(event.currentTarget.value)}>
             <option value="" disabled selected={!props.value}>
               Select an account
             </option>
@@ -81,7 +93,7 @@ export function AccountPicker(props: Props) {
                 </option>
               )}
             </For>
-          </select>
+          </Select>
         </label>
       </Show>
     </Show>
