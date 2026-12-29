@@ -63,6 +63,7 @@ export function Transactions() {
       current.editingEntryId = entry.id;
       current.form = toLedgerEntryFormState(entry);
       current.formError = null;
+      current.notice = null;
     });
   };
 
@@ -74,6 +75,7 @@ export function Transactions() {
       current.editingEntryId = null;
       current.form = form;
       current.formError = null;
+      current.notice = null;
     });
     formContainer?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -121,11 +123,15 @@ export function Transactions() {
     if (!window.confirm(`Delete "${getEntryTitle(entry)}"?`)) {
       return;
     }
+    setState((current) => void (current.notice = null));
 
     try {
       await transactions.delete(entry);
       if (state.editingEntryId === entry.id) {
         resetForm();
+      } else if (state.form.relatedLedgerEntry?.id === entry.id) {
+        // The open refund stays as a refund without a link, like the saved ones.
+        setState((current) => void (current.form.relatedLedgerEntry = null));
       }
     } catch (error) {
       setState((current) => void (current.formError = toErrorMessage(error)));

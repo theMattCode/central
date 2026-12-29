@@ -68,13 +68,15 @@ LEFT JOIN LATERAL (
 ORDER BY {order}
 "#;
 
-/// Final select of every ledger entry query; the queried entry is always aliased `entry`.
+/// Final select of every ledger entry query; the queried entry is always aliased `entry` and its
+/// category `category`. Each query joins the category itself, because a statement can't read a
+/// category it has just written from the table.
 const LEDGER_ENTRY_COLUMNS: &str = r#"
   entry.id::text AS id,
   entry.entry_kind,
   entry.transaction_date,
   entry.description,
-  categories.name AS category,
+  category.name AS category,
   entry.note,
   entry.amount_minor_units,
   entry.currency_code,
@@ -90,8 +92,6 @@ const LEDGER_ENTRY_COLUMNS: &str = r#"
 "#;
 
 const LEDGER_ENTRY_JOINS: &str = r#"
-LEFT JOIN service_finance.categories
-  ON categories.id = entry.category_id
 LEFT JOIN service_finance.financial_accounts AS accounts
   ON accounts.id = entry.financial_account_id
 LEFT JOIN service_finance.financial_accounts AS transfer_accounts
@@ -103,6 +103,7 @@ LEFT JOIN service_finance.ledger_entries AS related
 const SELECT_LEDGER_ENTRIES_SQL: &str = r#"
 SELECT {columns}
 FROM service_finance.ledger_entries AS entry
+LEFT JOIN service_finance.categories AS category ON category.id = entry.category_id
 {joins}
 WHERE entry.transaction_date >= $1
   AND entry.transaction_date < $2
@@ -110,19 +111,9 @@ WHERE entry.transaction_date >= $1
 ORDER BY entry.transaction_date DESC, entry.created_at DESC, entry.id DESC
 "#;
 
-const INSERT_CATEGORY_SQL: &str = r#"
-INSERT INTO service_finance.categories (name)
-VALUES ($1)
-ON CONFLICT (
-  (COALESCE(parent_category_id, '00000000-0000-0000-0000-000000000000'::uuid)),
-  lower(name)
-)
-DO UPDATE SET name = EXCLUDED.name, updated_at = now()
-"#;
-
-/// The entry is only inserted if all references are valid: active EUR accounts and a confirmed
-/// expense, which stays locked so that it can't change meanwhile. The `*_valid` columns tell which
-/// reference was rejected.
+/// The entry and its category are only written if all references are valid: active EUR accounts and
+/// a confirmed expense, which stays locked so that it can't change meanwhile. The `*_valid` columns
+/// tell which reference was rejected.
 const INSERT_LEDGER_ENTRY_SQL: &str = r#"
 WITH account AS (
   SELECT id, primary_currency_code
@@ -147,11 +138,18 @@ validation AS (
     $9::text IS NULL OR EXISTS (SELECT 1 FROM expense) AS related_entry_valid
 ),
 category AS (
-  SELECT id
-  FROM service_finance.categories
+  INSERT INTO service_finance.categories (name)
+  SELECT $6::text
+  FROM account, validation
   WHERE $6::text IS NOT NULL
-    AND parent_category_id IS NULL
-    AND lower(name) = lower($6::text)
+    AND validation.transfer_account_valid
+    AND validation.related_entry_valid
+  ON CONFLICT (
+    (COALESCE(parent_category_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+    lower(name)
+  )
+  DO UPDATE SET name = EXCLUDED.name, updated_at = now()
+  RETURNING id, name
 ),
 inserted_entry AS (
   INSERT INTO service_finance.ledger_entries (
@@ -177,12 +175,14 @@ inserted_entry AS (
 SELECT validation.*, {columns}
 FROM validation
 LEFT JOIN inserted_entry AS entry ON true
+LEFT JOIN category ON true
 {joins}
 "#;
 
 /// Like inserting, but an entry may keep an account it already has in the same role even if that
 /// account has been archived since. `found` tells an unknown entry apart from invalid references.
-/// Reversals lose their link if the entry is no longer an expense.
+/// Reversals lose their link if the entry is no longer an expense. This misses a reversal that
+/// another connection links at the same moment; the repository has only one connection.
 const UPDATE_LEDGER_ENTRY_SQL: &str = r#"
 WITH target AS (
   SELECT id, financial_account_id, transfer_account_id
@@ -221,11 +221,18 @@ validation AS (
     $9::text IS NULL OR EXISTS (SELECT 1 FROM expense) AS related_entry_valid
 ),
 category AS (
-  SELECT id
-  FROM service_finance.categories
+  INSERT INTO service_finance.categories (name)
+  SELECT $6::text
+  FROM account, validation
   WHERE $6::text IS NOT NULL
-    AND parent_category_id IS NULL
-    AND lower(name) = lower($6::text)
+    AND validation.transfer_account_valid
+    AND validation.related_entry_valid
+  ON CONFLICT (
+    (COALESCE(parent_category_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+    lower(name)
+  )
+  DO UPDATE SET name = EXCLUDED.name, updated_at = now()
+  RETURNING id, name
 ),
 updated_entry AS (
   UPDATE service_finance.ledger_entries AS entries
@@ -257,6 +264,7 @@ unlinked_reversals AS (
 SELECT validation.*, {columns}
 FROM validation
 LEFT JOIN updated_entry AS entry ON true
+LEFT JOIN category ON true
 {joins}
 "#;
 
@@ -343,7 +351,6 @@ impl FinanceRepository {
 
     async fn create_ledger_entry(&self, draft: &LedgerEntryDraft) -> Result<LedgerEntry, ApiError> {
         check_reference_ids(draft)?;
-        self.ensure_category(&draft.category).await?;
 
         let row = self
             .client
@@ -379,7 +386,6 @@ impl FinanceRepository {
             return Err(ledger_entry_not_found(id));
         }
         check_reference_ids(draft)?;
-        self.ensure_category(&draft.category).await?;
 
         let row = self
             .client
@@ -426,21 +432,6 @@ impl FinanceRepository {
         if affected_rows == 0 {
             return Err(ledger_entry_not_found(id));
         }
-
-        Ok(())
-    }
-
-    async fn ensure_category(&self, category: &Option<String>) -> Result<(), ApiError> {
-        let Some(category) = category else {
-            return Ok(());
-        };
-
-        self.client
-            .execute(INSERT_CATEGORY_SQL, &[category])
-            .await
-            .map_err(|error| {
-                ApiError::Internal(format!("Failed to prepare finance category: {error}"))
-            })?;
 
         Ok(())
     }

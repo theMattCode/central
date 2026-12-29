@@ -159,7 +159,10 @@ impl LedgerEntryInput {
         } else {
             reject_field(self.transfer_account_id, "transferAccountId", entry_kind)?
         };
-        if transfer_account_id.as_ref() == Some(&financial_account_id) {
+        if transfer_account_id
+            .as_ref()
+            .is_some_and(|id| id.eq_ignore_ascii_case(&financial_account_id))
+        {
             return Err(ApiError::BadRequest(
                 "Field transferAccountId must differ from financialAccountId".to_string(),
             ));

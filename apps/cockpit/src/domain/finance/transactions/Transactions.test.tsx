@@ -90,6 +90,7 @@ describe('Transactions', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it('requests the transactions again on retry', async () => {
@@ -368,6 +369,20 @@ describe('Transactions', () => {
       expect(sentData(createLedgerEntry)).not.toHaveProperty('relatedLedgerEntryId');
     });
 
+    it('lose the link when the expense is deleted meanwhile', async () => {
+      await openRefund(RENT);
+      vi.mocked(deleteLedgerEntry).mockResolvedValue(undefined);
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+      await userEvent.click(screen.getAllByRole('button', { name: 'Delete transaction' })[0]);
+
+      await waitFor(() => expect(screen.queryByText(/^Refund of Rent, /)).toBeNull());
+      expect(screen.getByLabelText<HTMLInputElement>('Description').value).toBe('Rent');
+      await userEvent.type(screen.getByLabelText('Amount'), '{Enter}');
+      await waitFor(() => expect(createLedgerEntry).toHaveBeenCalledTimes(1));
+      expect(sentData(createLedgerEntry)).not.toHaveProperty('relatedLedgerEntryId');
+    });
+
     it('do not take over an archived account', async () => {
       await openRefund({ ...RENT, financialAccountId: 'old', financialAccountName: 'Altkonto' });
 
@@ -462,6 +477,35 @@ describe('Transactions', () => {
       expect(screen.queryByRole('status')).toBeNull();
       expect(screen.getByLabelText<HTMLInputElement>('Description').value).toBe('Half done');
     });
+
+    it('starts with the month of the local date', async () => {
+      // Already December in Berlin, still November in UTC.
+      vi.stubEnv('TZ', 'Europe/Berlin');
+      vi.setSystemTime(new Date('2026-11-30T23:30:00Z'));
+      renderPage();
+
+      expect((await screen.findAllByText('Entry of 2026-12-01')).length).toBeGreaterThan(0);
+      expect(getLedgerEntries).toHaveBeenLastCalledWith({ from: '2026-12-01', to: '2026-12-31' });
+    });
+
+    it.each(['Edit transaction', 'Refund transaction', 'Delete transaction'])(
+      'removes the notice on "%s"',
+      async (action) => {
+        vi.mocked(createLedgerEntry).mockResolvedValue(RENT);
+        vi.mocked(deleteLedgerEntry).mockResolvedValue(undefined);
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        renderPage();
+        await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+        fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2026-12-24' } });
+        await userEvent.type(screen.getByLabelText('Category'), 'Gifts');
+        await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
+        expect(await screen.findByRole('status')).toBeDefined();
+
+        await userEvent.click((await screen.findAllByRole('button', { name: action }))[0]);
+
+        await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      },
+    );
 
     it('can be left when a month fails to load', async () => {
       getLedgerEntries.mockRejectedValueOnce(new Error('January failed'));

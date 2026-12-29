@@ -251,13 +251,15 @@ fn input_rejects_invalid_values() {
         },
         "Field entryKind must be one of: income, expense, expense_reversal, transfer",
     );
-    reject(
-        LedgerEntryInput {
-            transfer_account_id: text(" 0193-account "),
-            ..minimal_input("transfer")
-        },
-        "Field transferAccountId must differ from financialAccountId",
-    );
+    for same_account in [" 0193-account ", "0193-ACCOUNT"] {
+        reject(
+            LedgerEntryInput {
+                transfer_account_id: text(same_account),
+                ..minimal_input("transfer")
+            },
+            "Field transferAccountId must differ from financialAccountId",
+        );
+    }
     for date in ["05.05.2026", "2026-02-30", "26-5-5"] {
         reject(
             LedgerEntryInput {

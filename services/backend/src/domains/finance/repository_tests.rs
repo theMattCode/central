@@ -612,6 +612,34 @@ async fn create_ledger_entry_rejects_accounts_that_are_not_active_eur_accounts()
 }
 
 #[tokio::test]
+async fn rejected_ledger_entries_leave_no_category_behind() {
+    let database = TestDatabase::start().await;
+    let repository = connect_repository(&database).await;
+    let account_id = create_accounts(&repository, &["Girokonto"]).await.remove(0);
+    let entry = create_entry(&repository, &entry_draft(&account_id)).await;
+    let unknown_id = "00000000-0000-7000-9000-000000000404";
+    let with_new_category = |account_id: &str| LedgerEntryDraft {
+        category: Some("New".to_string()),
+        ..entry_draft(account_id)
+    };
+
+    repository
+        .create_ledger_entry(&with_new_category(unknown_id))
+        .await
+        .expect_err("create with an unknown account");
+    repository
+        .update_ledger_entry(&entry.id, &with_new_category(unknown_id))
+        .await
+        .expect_err("update with an unknown account");
+    repository
+        .update_ledger_entry(unknown_id, &with_new_category(&account_id))
+        .await
+        .expect_err("update of an unknown entry");
+
+    assert_eq!(category_names(&database).await, ["Food"]);
+}
+
+#[tokio::test]
 async fn update_ledger_entry_changes_it() {
     let database = TestDatabase::start().await;
     let repository = connect_repository(&database).await;
@@ -1099,6 +1127,23 @@ async fn execute(database: &TestDatabase, sql: &str) -> Result<(), Error> {
         .expect("connect to test database");
     tokio::spawn(connection);
     client.batch_execute(sql).await
+}
+
+async fn category_names(database: &TestDatabase) -> Vec<String> {
+    let (client, connection) = tokio_postgres::connect(database.url(), NoTls)
+        .await
+        .expect("connect to test database");
+    tokio::spawn(connection);
+    client
+        .query(
+            "SELECT name FROM service_finance.categories ORDER BY name",
+            &[],
+        )
+        .await
+        .expect("list categories")
+        .iter()
+        .map(|row| row.get("name"))
+        .collect()
 }
 
 fn transfer_draft(source_id: &str, destination_id: &str) -> LedgerEntryDraft {
