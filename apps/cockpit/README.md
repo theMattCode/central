@@ -132,7 +132,8 @@ Errors and traces go to the Sentry project `central-cockpit`. Sentry has no SDK 
 wires the framework-agnostic SDKs itself: `@sentry/browser` is initialized in `src/router.tsx` (`VITE_SENTRY_DSN` and
 `VITE_SENTRY_ENVIRONMENT`, build time) with route-named page load and navigation spans
 (`src/utils/sentry/routerTracing.ts`), `@sentry/node` in `instrument.server.mjs` (`SENTRY_DSN`, runtime, loaded with
-`node --import`), server request and server function errors are reported by the global middleware in `src/start.ts`,
+`node --import`), server request and server function errors are reported by the global middleware in `src/start.ts` (after the
+[CSRF check](../../docs/architecture.md#cockpit-appscockpit), which rejects server function calls from other origins),
 and `@sentry/vite-plugin` uploads source maps. Input that the backend rejects (status 400 or 409) is not reported. See [error monitoring](../../docs/service-catalog.md#error-monitoring).
 
 Weather widget diagnostics are written by cockpit as structured logger records (`src/utils/logger`) with scope `cockpit.weather.*`, including invalid location payloads, outbound request attempts, and upstream request failures.

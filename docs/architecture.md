@@ -26,6 +26,14 @@ Project names, targets, and commands are listed in [toolchain](./toolchain.md); 
   - Runtime backend base URL is configured via `BACKEND_BASE_URL` with `VITE_BACKEND_API_BASE_URL` as a browser/build-time fallback.
   - Runtime assistant service base URL is configured via `ASSISTANT_SERVICE_BASE_URL` with `VITE_ASSISTANT_API_BASE_URL` as a browser/build-time fallback.
   - Without either variable, cockpit falls back to the dev stack host ports (`http://localhost:3010` and `http://localhost:3020`).
+- CSRF protection (see [ADR 0003](./adr/0003-csrf-via-tanstack-middleware.md)):
+  - `apps/cockpit/src/start.ts` registers TanStack Start's `createCsrfMiddleware` as the first request middleware, before the Sentry middleware.
+  - Only server function requests are checked. They pass with `Sec-Fetch-Site: same-origin`; without that header, with an `Origin`, or else a `Referer`, on the request's own origin. Everything else, including requests without any of these headers, gets `403 Forbidden`.
+  - Page requests and server functions called during server rendering are not checked. Pages and server rendering must not change state on a GET request.
+  - Route server handlers (`server.handlers`) are not covered either. A server route that changes state needs its own check or a wider filter.
+  - Rejections are plain responses, not errors, so they are not reported to Sentry.
+  - Production limitation: behind Tailscale Serve and Nginx the request URL is `http://` while the browser is on `https://`, so the `Origin` and `Referer` fallback fails and browsers that do not send `Sec-Fetch-Site` (for example Safari before 16.4) cannot call server functions. Forwarding the original protocol in Nginx or passing an explicit `origin` would lift this.
+  - A DNS-rebinding page counts as same-origin, so the protection relies on plain HTTP being reachable only on loopback (`GATEWAY_BIND` stays `127.0.0.1`) and on Tailscale Serve's TLS.
 
 ### Backend Service (`services/backend`)
 
