@@ -21,7 +21,6 @@ import { isInDateRange, type IsoDateRange } from '@/utils/datetime/datetime.ts';
 import { toAsyncResult, unwrapResult, type AsyncResult } from '@/utils/asyncResult.ts';
 
 export interface TransactionsData {
-  categories: string[];
   summary: Summary;
   entries: LedgerEntry[];
 }
@@ -61,19 +60,15 @@ export function useTransactions(dateRange: IsoDateRange): TransactionsResource {
           return {
             entries: response.entries,
             summary: response.summary,
-            categories: extractCategories(response.entries),
           };
         },
         (error) => getLogger().error('transactions-refresh-failed', range, error),
       );
     },
-    { value: { entries: [], summary: EMPTY_SUMMARY, categories: [] }, error: undefined },
+    { value: { entries: [], summary: EMPTY_SUMMARY }, error: undefined },
     { name: 'transactions' },
   );
   const data: Store<TransactionsData> = {
-    get categories() {
-      return unwrapResult(result).categories;
-    },
     get summary() {
       return unwrapResult(result).summary;
     },
@@ -98,7 +93,7 @@ export function useTransactions(dateRange: IsoDateRange): TransactionsResource {
     setData((current) => {
       if (!isInDateRange(input.transactionDate, dateRange)) return;
       current.entries.unshift(toOptimisticEntry(input, current));
-      updateDerivedData(current);
+      updateSummary(current);
     });
     yield createLedgerEntry({ data: input });
     yield refresh(result);
@@ -117,7 +112,7 @@ export function useTransactions(dateRange: IsoDateRange): TransactionsResource {
         current.entries.splice(index, 1);
       }
       updateLinks(current, id, updated.entryKind === 'expense' ? toRelatedEntry(updated) : null);
-      updateDerivedData(current);
+      updateSummary(current);
     });
     yield updateLedgerEntry({ data: { id, ...input } });
     yield refresh(result);
@@ -129,7 +124,7 @@ export function useTransactions(dateRange: IsoDateRange): TransactionsResource {
     setData((current) => {
       current.entries = current.entries.filter((candidate) => candidate.id !== entry.id);
       updateLinks(current, entry.id, null);
-      updateDerivedData(current);
+      updateSummary(current);
     });
     yield deleteLedgerEntry({ data: { id: entry.id } });
     yield refresh(result);
@@ -187,8 +182,7 @@ function toOptimisticEntry(input: LedgerEntryInput, data: TransactionsData, prev
   };
 }
 
-function updateDerivedData(data: TransactionsData): void {
-  data.categories = extractCategories(data.entries);
+function updateSummary(data: TransactionsData): void {
   data.summary = calculateSummary(data.entries, data.summary.netTotal.currencyCode);
 }
 
@@ -224,10 +218,4 @@ function formatMinorUnits(value: bigint): string {
   const sign = value < 0n ? '-' : '';
   const absolute = value < 0n ? -value : value;
   return `${sign}${absolute / 100n}.${String(absolute % 100n).padStart(2, '0')}`;
-}
-
-function extractCategories(entries: LedgerEntry[]): string[] {
-  return Array.from(new Set(entries.map((entry) => entry.category).filter(Boolean) as string[])).sort((left, right) =>
-    left.localeCompare(right),
-  );
 }

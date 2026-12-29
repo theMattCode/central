@@ -1,5 +1,6 @@
 import { createEffect, createMemo, For, Show } from 'solid-js';
 import { Link } from '@tanstack/solid-router';
+import { Select } from '@/components/Select/Select.tsx';
 import type { FinancialAccount } from '@/domain/finance/accounts/model.ts';
 
 type Props = {
@@ -15,8 +16,6 @@ type Props = {
   value: string;
   onChange: (accountId: string) => void;
 };
-
-const SELECT_CLASS_NAME = 'w-full rounded-md glass-control px-3 py-2 text-(--color-txt) disabled:opacity-60';
 
 /**
  * Picks the financial account a new entry is booked on. Only active accounts are offered; an
@@ -49,9 +48,9 @@ export function AccountPicker(props: Props) {
         <div class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
           <label class="flex flex-col gap-1">
             {label()}
-            <select disabled class={SELECT_CLASS_NAME}>
+            <Select disabled>
               <option value="">{props.error ? 'No accounts' : 'Loading accounts...'}</option>
-            </select>
+            </Select>
           </label>
           <Show when={props.error}>
             <span role="alert" class="text-red-600 dark:text-red-300">
@@ -75,7 +74,7 @@ export function AccountPicker(props: Props) {
         <label class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
           {label()}
           {/* Options carry the selection so it survives the options rendering after the select. */}
-          <select required class={SELECT_CLASS_NAME} onChange={(event) => props.onChange(event.currentTarget.value)}>
+          <Select required onChange={(event) => props.onChange(event.currentTarget.value)}>
             <option value="" disabled selected={!props.value}>
               Select an account
             </option>
@@ -94,7 +93,7 @@ export function AccountPicker(props: Props) {
                 </option>
               )}
             </For>
-          </select>
+          </Select>
         </label>
       </Show>
     </Show>

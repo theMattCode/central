@@ -9,6 +9,7 @@ use crate::domains::finance::accounts::{
     FinancialAccountOrderInput, FinancialAccountWithBalanceListResponse,
     FinancialAccountsQueryInput,
 };
+use crate::domains::finance::categories::CategoryListResponse;
 use crate::domains::finance::ledger::{
     LedgerEntriesQueryInput, LedgerEntry, LedgerEntryInput, LedgerEntryListResponse,
 };
@@ -58,6 +59,14 @@ pub(in crate::domains::finance) async fn delete_ledger_entry(
     context.finance_service.delete_ledger_entry(&id).await?;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub(in crate::domains::finance) async fn list_categories(
+    State(context): State<Context>,
+) -> Result<Json<CategoryListResponse>, ApiError> {
+    let response = context.finance_service.list_categories().await?;
+
+    Ok(Json(response))
 }
 
 pub(in crate::domains::finance) async fn list_financial_accounts(

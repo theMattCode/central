@@ -278,6 +278,13 @@ pub struct FinanceRepository {
     client: Arc<Client>,
 }
 
+const SELECT_CATEGORY_NAMES_SQL: &str = r#"
+SELECT name
+FROM service_finance.categories
+WHERE status = 'active' AND parent_category_id IS NULL
+ORDER BY lower(name)
+"#;
+
 impl FinanceRepository {
     pub async fn connect(database_url: &str) -> Result<Self, ApiError> {
         let db_target = redact_database_target(database_url);
@@ -571,6 +578,16 @@ impl FinanceDataStore for FinanceRepository {
 
     async fn delete_ledger_entry(&self, id: &str) -> Result<(), ApiError> {
         FinanceRepository::delete_ledger_entry(self, id).await
+    }
+
+    async fn list_category_names(&self) -> Result<Vec<String>, ApiError> {
+        let rows = self
+            .client
+            .query(SELECT_CATEGORY_NAMES_SQL, &[])
+            .await
+            .map_err(|error| ApiError::Internal(format!("Failed to list categories: {error}")))?;
+
+        Ok(rows.iter().map(|row| row.get("name")).collect())
     }
 }
 

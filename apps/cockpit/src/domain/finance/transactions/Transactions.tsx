@@ -3,6 +3,7 @@ import { MdFillChevron_left as PreviousIcon, MdFillChevron_right as NextIcon } f
 import { Button } from '@/components/Button/Button.tsx';
 import { ResultBoundary } from '@/components/ResultBoundary/ResultBoundary.tsx';
 import { useAccounts } from '@/domain/finance/accounts/data.ts';
+import { useCategories } from '@/domain/finance/transactions/categories.ts';
 import { useTransactions } from '@/domain/finance/transactions/data.ts';
 import {
   createEmptyLedgerEntryFormState,
@@ -27,6 +28,7 @@ export function Transactions() {
   const { dateRange, moveByMonths } = useMonthRange(timeZone);
   const transactions = useTransactions(dateRange);
   const accounts = useAccounts(timeZone);
+  const categories = useCategories();
 
   let formContainer: HTMLDivElement | undefined;
   /** Counts the entries and refunds opened in the form, to notice one opened while another is being saved. */
@@ -108,6 +110,8 @@ export function Transactions() {
       }
       // Keep the form if another transaction or a refund was opened in the meantime.
       if (openedForms === submittedForm) resetForm();
+      // The transaction may have introduced a category.
+      if (input.category) void categories.reload();
     } catch (error) {
       const message = toErrorMessage(error);
       setState((current) => {
@@ -140,6 +144,26 @@ export function Transactions() {
 
   return (
     <>
+      {/* Above the panels below, which the category suggestions may overlap. */}
+      <div ref={formContainer} class="relative z-10 w-full">
+        <TransactionForm
+          accounts={accounts.data.accounts}
+          accountsError={accounts.error()}
+          categories={categories.names()}
+          editing={Boolean(state.editingEntryId)}
+          error={state.formError}
+          form={state.form}
+          isSubmitting={transactions.isMutating()}
+          onCancel={resetForm}
+          onChange={(form) => setState((current) => void (current.form = form))}
+          onSubmit={submitForm}
+        />
+      </div>
+      <Show when={state.notice}>
+        <p class="text-sm text-(--color-txt-sec)" role="status">
+          {state.notice}
+        </p>
+      </Show>
       <div class="w-full flex items-center justify-between gap-2">
         <Button
           type="button"
@@ -159,25 +183,6 @@ export function Transactions() {
           )}
         >
           <SummaryStrip summary={transactions.data.summary} />
-          <div ref={formContainer} class="w-full">
-            <TransactionForm
-              accounts={accounts.data.accounts}
-              accountsError={accounts.error()}
-              categories={transactions.data.categories}
-              editing={Boolean(state.editingEntryId)}
-              error={state.formError}
-              form={state.form}
-              isSubmitting={transactions.isMutating()}
-              onCancel={resetForm}
-              onChange={(form) => setState((current) => void (current.form = form))}
-              onSubmit={submitForm}
-            />
-          </div>
-          <Show when={state.notice}>
-            <p class="text-sm text-(--color-txt-sec)" role="status">
-              {state.notice}
-            </p>
-          </Show>
           <Show when={transactions.isRefreshing()}>
             <p class="text-sm text-(--color-txt-sec)">Updating transactions...</p>
           </Show>

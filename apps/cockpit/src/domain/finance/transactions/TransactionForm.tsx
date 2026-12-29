@@ -1,4 +1,4 @@
-import { For, Loading, Show } from 'solid-js';
+import { Loading, Show } from 'solid-js';
 import {
   MdFillAdd as AddIcon,
   MdFillClose as CancelIcon,
@@ -8,6 +8,7 @@ import {
 } from 'solid-icons/md';
 import { Button } from '@/components/Button/Button.tsx';
 import { ButtonGroup, type Option as ButtonGroupOption } from '@/components/ButtonGroup/ButtonGroup.tsx';
+import { Combobox } from '@/components/Combobox/Combobox.tsx';
 import { FormFields } from '@/components/FormFields/FormFields.tsx';
 import { PayMoneyIcon, ReceiveMoneyIcon } from '@/components/Icon/OriginalIcons.tsx';
 import { Input } from '@/components/Input/Input.tsx';
@@ -28,6 +29,7 @@ type Props = {
   /** Read under the form's own boundaries, so loading or failing accounts never blocks the form. */
   accounts: FinancialAccount[];
   accountsError: Error | undefined;
+  /** Suggestions; new names can be entered as well. */
   categories: string[];
   editing: boolean;
   error: string | null;
@@ -168,14 +170,16 @@ export function TransactionForm(props: Props) {
             />
           </label>
           <Show when={!isTransfer()}>
-            <label class="flex flex-col gap-1 text-sm text-(--color-txt-sec)">
-              Category
-              <Input
-                list="transaction-category-options"
+            <div class="flex flex-col gap-1 text-sm text-(--color-txt-sec)">
+              <label for="transaction-category">Category</label>
+              <Combobox
+                id="transaction-category"
+                options={props.categories}
+                placeholder="Select or enter a new one"
                 value={props.form.category}
-                onInput={(event) => updateForm({ category: event.currentTarget.value })}
+                onChange={(category) => updateForm({ category })}
               />
-            </label>
+            </div>
           </Show>
           <label class="flex flex-col gap-1 text-sm text-(--color-txt-sec)">
             Note
@@ -206,9 +210,6 @@ export function TransactionForm(props: Props) {
             {props.error}
           </div>
         </Show>
-        <datalist id="transaction-category-options">
-          <For each={props.categories}>{(category) => <option value={category} />}</For>
-        </datalist>
       </form>
     </Section>
   );

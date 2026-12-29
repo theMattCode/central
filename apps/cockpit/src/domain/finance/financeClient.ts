@@ -14,6 +14,8 @@ import { isIsoDate, isIsoDateRange, type IsoDate, type IsoDateRange } from '@/ut
 
 export interface FinanceClient {
   getLedgerEntries(input: IsoDateRange, options?: { signal?: AbortSignal }): Promise<LedgerEntriesResponse>;
+  /** Names of all categories, regardless of any dates. */
+  getCategories(options?: { signal?: AbortSignal }): Promise<string[]>;
   /** All accounts with their balance on `date`. */
   getAccounts(date: IsoDate, options?: { signal?: AbortSignal }): Promise<FinancialAccountWithBalance[]>;
   createAccount(input: FinancialAccountInput): Promise<FinancialAccount>;
@@ -54,6 +56,13 @@ function validateLedgerEntriesParameters(input: unknown): IsoDateRange {
 const fetchLedgerEntries = createServerFn({ method: 'GET' })
   .validator(validateLedgerEntriesParameters)
   .handler(async ({ data }) => requestLedgerEntries(data.from, data.to));
+
+const fetchCategories = createServerFn({ method: 'GET' }).handler(async () => {
+  const response = await fetchJson<{ categories: string[] }>(
+    new URL('api/v1/finance/categories', resolveBackendBaseUrl()),
+  );
+  return response.categories;
+});
 
 export function validateBalanceDate(input: unknown): IsoDate {
   if (!isIsoDate(input)) {
@@ -114,6 +123,7 @@ const putAccountOrder = createServerFn({ method: 'POST' })
 
 export const DEFAULT_FINANCE_CLIENT: FinanceClient = {
   getLedgerEntries: ({ from, to }, { signal } = {}) => fetchLedgerEntries({ data: { from, to }, signal }),
+  getCategories: ({ signal } = {}) => fetchCategories({ signal }),
   getAccounts: (date, { signal } = {}) => fetchAccounts({ data: date, signal }),
   createAccount: (input) => postAccount({ data: input }),
   updateAccount: (id, account) => putAccount({ data: { id, account } }),

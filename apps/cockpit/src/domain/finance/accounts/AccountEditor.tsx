@@ -4,6 +4,7 @@ import { MdFillClose as CancelIcon } from 'solid-icons/md';
 import { Button } from '@/components/Button/Button.tsx';
 import { FormFields } from '@/components/FormFields/FormFields.tsx';
 import { Input } from '@/components/Input/Input.tsx';
+import { Select } from '@/components/Select/Select.tsx';
 import { ErrorMessage } from '@/domain/finance/accounts/ErrorMessage.tsx';
 import {
   FINANCIAL_ACCOUNT_TYPE_LABELS,
@@ -91,10 +92,7 @@ export function AccountEditor(props: Props) {
         </label>
         <label class="flex flex-col gap-1 text-sm text-(--color-txt-sec)">
           Type
-          <select
-            class="w-full rounded-md glass-control px-3 py-2 text-(--color-txt)"
-            onChange={(event) => updateForm({ accountType: event.currentTarget.value as FinancialAccountType })}
-          >
+          <Select onChange={(event) => updateForm({ accountType: event.currentTarget.value as FinancialAccountType })}>
             <For each={FINANCIAL_ACCOUNT_TYPES}>
               {(accountType) => (
                 <option value={accountType} selected={accountType === form.accountType}>
@@ -102,7 +100,7 @@ export function AccountEditor(props: Props) {
                 </option>
               )}
             </For>
-          </select>
+          </Select>
         </label>
         <label class="flex flex-col gap-1 text-sm text-(--color-txt-sec)">
           Currency

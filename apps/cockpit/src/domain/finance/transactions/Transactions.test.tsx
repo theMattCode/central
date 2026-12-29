@@ -74,13 +74,16 @@ const TRANSFER: LedgerEntry = {
 
 const getLedgerEntries = vi.fn<FinanceClient['getLedgerEntries']>();
 const getAccounts = vi.fn<FinanceClient['getAccounts']>();
-const client = { getAccounts, getLedgerEntries } as Partial<FinanceClient> as FinanceClient;
+const getCategories = vi.fn<FinanceClient['getCategories']>();
+const client = { getAccounts, getCategories, getLedgerEntries } as Partial<FinanceClient> as FinanceClient;
 
 describe('Transactions', () => {
   beforeEach(() => {
     getLedgerEntries.mockReset();
     getAccounts.mockReset();
     getAccounts.mockResolvedValue([GIRO, SAVINGS, OLD]);
+    getCategories.mockReset();
+    getCategories.mockResolvedValue([]);
     for (const write of [createLedgerEntry, updateLedgerEntry, deleteLedgerEntry]) vi.mocked(write).mockReset();
     // jsdom does not implement scrolling.
     Element.prototype.scrollIntoView = vi.fn();
@@ -148,7 +151,7 @@ describe('Transactions', () => {
     getLedgerEntries.mockResolvedValue(RESPONSE);
     vi.mocked(createLedgerEntry).mockResolvedValue(RENT);
     renderPage();
-    await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+    await selectGiro();
     fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2020-01-15' } });
     await userEvent.type(screen.getByLabelText('Category'), 'Home');
 
@@ -158,7 +161,7 @@ describe('Transactions', () => {
       /^Saved\. The list does not show 15\.01\.2020, only \p{L}+ \d{4}\.$/u,
     );
 
-    await userEvent.selectOptions(screen.getByLabelText('Account'), 'Girokonto');
+    await selectGiro();
     await userEvent.type(screen.getByLabelText('Category'), 'Home');
     await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
 
@@ -188,7 +191,7 @@ describe('Transactions', () => {
       getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [RENT] });
       vi.mocked(createLedgerEntry).mockReturnValue(new Promise((resolve) => (finishSaving = () => resolve(RENT))));
       renderPage();
-      await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+      await selectGiro();
       await userEvent.type(screen.getByLabelText('Description'), 'Lunch');
       await userEvent.type(screen.getByLabelText('Category'), 'Food');
       await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
@@ -242,7 +245,7 @@ describe('Transactions', () => {
       new Promise((_resolve, reject) => (failSaving = () => reject(new Error('backend says no')))),
     );
     renderPage();
-    await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+    await selectGiro();
     await userEvent.type(screen.getByLabelText('Description'), 'Lunch');
     await userEvent.type(screen.getByLabelText('Category'), 'Food');
     await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
@@ -495,6 +498,45 @@ describe('Transactions', () => {
     });
   });
 
+  describe('category suggestions', () => {
+    async function suggestions() {
+      await userEvent.click(screen.getByLabelText('Category'));
+      const listbox = screen.queryByRole('listbox');
+      return listbox ? Array.from(listbox.children, (option) => option.textContent) : [];
+    }
+
+    it('do not depend on the shown month and include a new category after saving', async () => {
+      getLedgerEntries.mockResolvedValue(RESPONSE);
+      getCategories.mockResolvedValueOnce(['Food', 'Home']).mockResolvedValue(['Food', 'Gifts', 'Home']);
+      vi.mocked(createLedgerEntry).mockResolvedValue(RENT);
+      renderPage();
+      await waitFor(async () => expect(await suggestions()).toEqual(['Food', 'Home']));
+
+      await selectGiro();
+      await userEvent.type(screen.getByLabelText('Category'), 'Gifts');
+      await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
+
+      await waitFor(async () => expect(await suggestions()).toEqual(['Food', 'Gifts', 'Home']));
+      expect(screen.getByLabelText<HTMLInputElement>('Category').value).toBe('');
+    });
+
+    it('do not block the page while they are loading or after they failed', async () => {
+      let failLoading: (error: Error) => void = () => {};
+      getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [RENT] });
+      getCategories.mockReturnValue(new Promise((_resolve, reject) => (failLoading = reject)));
+      renderPage();
+      expect((await screen.findAllByText('Rent')).length).toBeGreaterThan(0);
+      await userEvent.type(screen.getByLabelText('Category'), 'Food');
+
+      failLoading(new Error('categories failed'));
+
+      await waitFor(() => expect(console.error).toHaveBeenCalled());
+      expect(screen.getByLabelText<HTMLInputElement>('Category').value).toBe('Food');
+      expect(await suggestions()).toEqual([]);
+      expect(rowTexts()).toHaveLength(1);
+    });
+  });
+
   describe('month selection', () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-15T12:00:00Z') });
@@ -531,10 +573,18 @@ describe('Transactions', () => {
       expect((await screen.findAllByText('Entry of 2027-01-01')).length).toBeGreaterThan(0);
     });
 
+    it('follows the form, which does not depend on the month', async () => {
+      renderPage();
+      const form = (await screen.findByLabelText('Description')).closest('form')!;
+      const previousMonth = screen.getByRole('button', { name: 'Previous month' });
+
+      expect(form.compareDocumentPosition(previousMonth)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
     it('keeps the form and removes the notice', async () => {
       vi.mocked(createLedgerEntry).mockResolvedValue(RENT);
       renderPage();
-      await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+      await selectGiro();
       fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2026-12-24' } });
       await userEvent.type(screen.getByLabelText('Category'), 'Gifts');
       await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
@@ -566,7 +616,7 @@ describe('Transactions', () => {
         vi.mocked(deleteLedgerEntry).mockResolvedValue(undefined);
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         renderPage();
-        await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+        await selectGiro();
         fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2026-12-24' } });
         await userEvent.type(screen.getByLabelText('Category'), 'Gifts');
         await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
@@ -596,6 +646,7 @@ describe('Transactions', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Previous month' }));
       expect(await screen.findByText('December failed')).toBeDefined();
+      expect(screen.getByLabelText<HTMLInputElement>('Description').value).toBe('Half done');
       await userEvent.click(screen.getByRole('button', { name: 'Next month' }));
 
       expect((await screen.findByLabelText<HTMLInputElement>('Description')).value).toBe('Half done');
@@ -606,7 +657,7 @@ describe('Transactions', () => {
     getLedgerEntries.mockResolvedValue(RESPONSE);
     vi.mocked(createLedgerEntry).mockRejectedValue(new Error('backend says no'));
     renderPage();
-    await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+    await selectGiro();
     await userEvent.type(screen.getByLabelText('Category'), 'Food');
     await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
 
@@ -651,6 +702,12 @@ function renderPage() {
       <Transactions />
     </FinanceClientProvider>
   ));
+}
+
+/** Waits for the accounts, which load after the form is shown. */
+async function selectGiro() {
+  await screen.findByRole('option', { name: 'Girokonto' });
+  await userEvent.selectOptions(screen.getByLabelText('Account'), 'Girokonto');
 }
 
 /** What a server function was called with, without the fields that are not sent. */

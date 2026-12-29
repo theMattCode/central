@@ -1764,3 +1764,40 @@ async fn balance_applies_dates_and_status_of_transfers_per_account() {
         ]
     );
 }
+
+#[tokio::test]
+async fn list_category_names_returns_what_entries_can_refer_to_by_name() {
+    let database = TestDatabase::start().await;
+    let repository = connect_repository(&database).await;
+    let names = || async {
+        repository
+            .list_category_names()
+            .await
+            .expect("list category names")
+    };
+    assert!(names().await.is_empty());
+
+    let account_id = create_accounts(&repository, &["Girokonto"]).await.remove(0);
+    for category in ["Travel", "food", "Food", "Home"] {
+        create_entry(
+            &repository,
+            &LedgerEntryDraft {
+                category: Some(category.to_string()),
+                ..entry_draft(&account_id)
+            },
+        )
+        .await;
+    }
+    execute(
+        &database,
+        "INSERT INTO service_finance.categories (name, parent_category_id)
+           SELECT 'Trains', id FROM service_finance.categories WHERE name = 'Travel';
+         INSERT INTO service_finance.categories (name, status, archived_at)
+           VALUES ('Archived', 'archived', now());",
+    )
+    .await
+    .expect("insert nested and archived categories");
+
+    // The latest spelling of a name counts.
+    assert_eq!(names().await, ["Food", "Home", "Travel"]);
+}

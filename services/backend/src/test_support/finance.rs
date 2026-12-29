@@ -58,6 +58,10 @@ impl FinanceDataStore for UnusedFinanceStore {
     async fn delete_ledger_entry(&self, _id: &str) -> Result<(), ApiError> {
         Err(self.unexpected_call())
     }
+
+    async fn list_category_names(&self) -> Result<Vec<String>, ApiError> {
+        Err(self.unexpected_call())
+    }
 }
 
 #[async_trait::async_trait]

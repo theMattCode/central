@@ -35,19 +35,14 @@ describe('useTransactions', () => {
 
   afterEach(cleanup);
 
-  it('loads and derives transaction categories through a loading boundary', async () => {
-    const transactions = [
-      createEntry({ id: 'groceries', category: 'Groceries' }),
-      createEntry({ id: 'salary', entryKind: 'income', category: 'Salary' }),
-      createEntry({ id: 'repeat-groceries', category: 'Groceries' }),
-    ];
+  it('loads transactions through a loading boundary', async () => {
+    const transactions = [createEntry({ id: 'groceries' }), createEntry({ id: 'salary', entryKind: 'income' })];
     getLedgerEntriesMock.mockResolvedValueOnce(response(transactions));
 
     renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
 
     expect(screen.getByText('Loading transactions...')).toBeDefined();
-    expect(await screen.findByText('groceries,salary,repeat-groceries')).toBeDefined();
-    expect(screen.getByTestId('categories').textContent).toBe('Groceries,Salary');
+    expect(await screen.findByText('groceries,salary')).toBeDefined();
     expect(getLedgerEntriesMock).toHaveBeenCalledWith({ from: '2026-05-01', to: '2026-05-31' });
   });
 
@@ -305,6 +300,7 @@ function renderTransactions(dateRange: IsoDateRange): () => TransactionsResource
   let resource: TransactionsResource | undefined;
   const financeClient: FinanceClient = {
     getLedgerEntries: getLedgerEntriesMock,
+    getCategories: () => Promise.reject(new Error('not used by transactions')),
     getAccounts: () => Promise.reject(new Error('not used by transactions')),
     createAccount: () => Promise.reject(new Error('not used by transactions')),
     updateAccount: () => Promise.reject(new Error('not used by transactions')),
@@ -332,7 +328,6 @@ function TransactionsHarness(props: { dateRange: IsoDateRange; onResource: (valu
     <Errored fallback={(error) => <span>{String((error() as Error).message)}</span>}>
       <Loading fallback={<span>Loading transactions...</span>}>
         <span data-testid="transactions">{resource.data.entries.map((entry) => entry.id).join(',')}</span>
-        <span data-testid="categories">{resource.data.categories.join(',')}</span>
       </Loading>
     </Errored>
   );

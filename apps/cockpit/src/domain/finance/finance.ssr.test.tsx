@@ -68,8 +68,8 @@ describe('finance pages on the server', () => {
 
     expect(unhandledRejections).toEqual([]);
     expect(html).toContain('transactions failed</span>');
-    // The error replaces the form, so the account picker has no place to show its own.
-    expect(html).not.toMatch(ACCOUNT_PICKER_ERROR);
+    // The form does not depend on the month, so it stays and shows its own error.
+    expect(html).toMatch(ACCOUNT_PICKER_ERROR);
     expect(consoleError).toHaveBeenCalledTimes(2);
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringMatching(/transactions-refresh-failed[^]*transactions failed/),

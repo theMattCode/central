@@ -3,8 +3,6 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::error::ApiError;
-
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CategoryStatus {
@@ -24,7 +22,9 @@ pub struct Category {
     pub updated_at: DateTime<Utc>,
 }
 
-#[async_trait::async_trait]
-pub trait CategoryRepository: Send + Sync {
-    async fn list_categories(&self) -> Result<Vec<Category>, ApiError>;
+/// Names of the categories a ledger entry can be assigned to.
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryListResponse {
+    pub categories: Vec<String>,
 }

@@ -14,6 +14,8 @@ Backend code: `services/backend/src/domains/finance`. Cockpit code: `apps/cockpi
   - Manual **Transactions** of every kind with monthly summaries: **Income**, **Expenses**, **Expense Reversals**, and
     **Transfers** (`/api/v1/finance/ledger-entries`, Cockpit route `/finance/transactions`). They are stored as
     **Ledger Entries**.
+  - **Categories** are created by entering their name on a **Transaction**, and all of them are suggested there
+    (`/api/v1/finance/categories`). They can't be renamed, archived, or nested yet.
 - **Modelled, not yet exposed:** **Category** hierarchy, **Balance Snapshots**, **Budgets**, and **Recurring Plans**.
   Their schema and backend types exist and are under active development.
 

@@ -28,6 +28,7 @@ The service is intentionally modular: shared process concerns live at the servic
 - `PUT /api/v1/finance/accounts/order` (body `{ "accountIds": [...] }` with every active account exactly once)
 - `POST /api/v1/finance/accounts/:id/archive`
 - `POST /api/v1/finance/accounts/:id/restore`
+- `GET /api/v1/finance/categories` (names of the active top-level categories; they are created by saving ledger entries)
 - `GET /api/v1/finance/ledger-entries?from=2026-05-01&to=2026-05-31`
 - `POST /api/v1/finance/ledger-entries`
 - `PUT /api/v1/finance/ledger-entries/:id`

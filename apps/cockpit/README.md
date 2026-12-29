@@ -144,8 +144,12 @@ The `/finance/transactions` route manages income, expenses, transfers, and refun
 - The page shows one whole month, including transactions after today, with an income/expense/net summary. It starts with
   the current month. After saving a transaction with a date in another month, a notice tells that the list does not show
   it.
+- The form is above the month selection and does not depend on it: it keeps its input when the month changes or fails to
+  load.
 - The form shows the fields of the selected type. Switching the type keeps the values, but only the fields of the type
   are saved.
+- The category field lists all categories on click and accepts new names. If the suggestions fail to load,
+  the form works without them.
 - Transfers have a source and a destination account and no category. The list shows them without a sign, because they
   change neither income nor expenses.
 - The refund action on an expense fills in the form and links the refund to the expense. Refunds can also be recorded

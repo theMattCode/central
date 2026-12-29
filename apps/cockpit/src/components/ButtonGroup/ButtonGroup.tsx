@@ -34,7 +34,7 @@ export function ButtonGroup(props: Props) {
   return (
     <div
       // Two columns in narrow containers, so that more than two options stay readable.
-      class="w-full grid grid-cols-2 @md:grid-cols-none @md:grid-flow-col @md:auto-cols-fr rounded-md overflow-hidden"
+      class="w-full grid grid-cols-2 @md:grid-cols-none @md:grid-flow-col @md:auto-cols-fr"
       role="radiogroup"
       aria-labelledby={props['aria-labelledby']}
     >
@@ -49,6 +49,9 @@ export function ButtonGroup(props: Props) {
               style={{ '--option-color': option.style.optionColor }}
               class={[
                 'min-w-0 px-3 py-2 flex flex-row items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 glass-control text-(--color-txt)',
+                // Round the outer corners on the buttons themselves, a clipping container would cut off their borders.
+                'first:rounded-tl-md nth-2:rounded-tr-md nth-last-2:odd:rounded-bl-md last:rounded-br-md',
+                '@md:first:rounded-l-md @md:last:rounded-r-md @md:not-last:rounded-tr-none @md:nth-last-2:odd:not-first:rounded-bl-none',
                 {
                   'border-(--option-color)': isSelected(),
                   'hover:border-(--option-color)/40': !isSelected(),

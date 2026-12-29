@@ -231,6 +231,15 @@ impl FinanceDataStore for FakeFinanceStore {
 
         Ok(())
     }
+
+    async fn list_category_names(&self) -> Result<Vec<String>, ApiError> {
+        let entries = self.entries.lock().expect("lock entries");
+
+        Ok(entries
+            .iter()
+            .filter_map(|entry| entry.category.clone())
+            .collect())
+    }
 }
 
 struct FakeWeatherFetcher;
@@ -467,6 +476,29 @@ async fn invalid_ledger_entries_return_bad_request_with_a_message() {
         let message = payload["error"]["message"].as_str().expect("message");
         assert!(message.contains(field), "{field}: {message}");
     }
+}
+
+#[tokio::test]
+async fn categories_of_ledger_entries_can_be_listed() {
+    let base_url = spawn_http_server(test_context()).await;
+    let client = reqwest::Client::new();
+    client
+        .post(format!("{base_url}{ENTRIES_PATH}"))
+        .json(&serde_json::json!({
+            "entryKind": "expense", "transactionDate": "2026-05-05", "amount": "12.30",
+            "description": "Groceries", "category": "Food", "financialAccountId": "giro"
+        }))
+        .send()
+        .await
+        .expect("create ledger entry");
+
+    let response = reqwest::get(format!("{base_url}/api/v1/finance/categories"))
+        .await
+        .expect("list categories");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let payload: serde_json::Value = response.json().await.expect("json payload");
+    assert_eq!(payload, serde_json::json!({ "categories": ["Food"] }));
 }
 
 #[tokio::test]

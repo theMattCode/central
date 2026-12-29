@@ -37,6 +37,7 @@ pub fn router() -> Router<Context> {
             "/accounts/{id}/restore",
             post(http::restore_financial_account),
         )
+        .route("/categories", get(http::list_categories))
         .route("/ledger-entries", get(http::list_ledger_entries))
         .route("/ledger-entries", post(http::create_ledger_entry))
         .route("/ledger-entries/{id}", put(http::update_ledger_entry))

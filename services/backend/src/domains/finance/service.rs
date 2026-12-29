@@ -6,6 +6,7 @@ use crate::domains::finance::accounts::{
     FinancialAccount, FinancialAccountDraft, FinancialAccountListResponse, FinancialAccountStore,
     FinancialAccountWithBalanceListResponse,
 };
+use crate::domains::finance::categories::CategoryListResponse;
 use crate::domains::finance::contracts::FinanceDataStore;
 use crate::domains::finance::ledger::{
     LedgerEntriesQuery, LedgerEntry, LedgerEntryDraft, LedgerEntryListResponse,
@@ -91,5 +92,11 @@ impl FinanceService {
 
     pub async fn delete_ledger_entry(&self, id: &str) -> Result<(), ApiError> {
         self.store.delete_ledger_entry(id).await
+    }
+
+    pub async fn list_categories(&self) -> Result<CategoryListResponse, ApiError> {
+        let categories = self.store.list_category_names().await?;
+
+        Ok(CategoryListResponse { categories })
     }
 }
