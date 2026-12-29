@@ -129,7 +129,7 @@ function TransactionRow(props: EntryProps) {
 
   return (
     <tr>
-      <td class="border-b border-(--color-section-border) py-2 pr-3">
+      <td class="border-b border-(--color-section-border) py-2 pr-3 whitespace-nowrap">
         {formatDate(props.entry.transactionDate, locale())}
       </td>
       <td class="border-b border-(--color-section-border) py-2 pr-3">
@@ -145,7 +145,7 @@ function TransactionRow(props: EntryProps) {
       </td>
       <td
         class={[
-          'border-b border-(--color-section-border) py-2 pr-3 text-right font-semibold',
+          'border-b border-(--color-section-border) py-2 pr-3 text-right whitespace-nowrap font-semibold',
           getAmountClass(props.entry),
         ]}
       >
