@@ -54,10 +54,14 @@ export function Combobox(props: Props) {
       const count = options().length;
       if (event.key === 'ArrowDown') activate((activeIndex() + 1) % count);
       else activate(activeIndex() > 0 ? activeIndex() - 1 : count - 1);
-    } else if (event.key === 'Enter' && isExpanded() && activeIndex() >= 0) {
-      // Without an active option, Enter submits the form as in any other field.
-      event.preventDefault();
-      select(options()[activeIndex()]);
+    } else if (event.key === 'Enter' && isExpanded()) {
+      if (activeIndex() >= 0) {
+        event.preventDefault();
+        select(options()[activeIndex()]);
+      } else {
+        // Enter submits the form as in any other field.
+        setIsOpen(false);
+      }
     } else if (event.key === 'Escape' && isExpanded()) {
       event.preventDefault();
       setIsOpen(false);

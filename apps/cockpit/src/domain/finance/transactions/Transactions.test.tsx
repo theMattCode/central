@@ -350,6 +350,7 @@ describe('Transactions', () => {
       renderPage();
       await userEvent.click((await screen.findAllByRole('button', { name: 'Edit transaction' }))[0]);
       expect(screen.getByLabelText<HTMLInputElement>('Category').value).toBe('Home');
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
 
       await userEvent.click(screen.getByRole('radio', { name: 'Umbuchung' }));
       await userEvent.selectOptions(screen.getByLabelText('To account'), 'Tagesgeld');
@@ -518,6 +519,22 @@ describe('Transactions', () => {
 
       await waitFor(async () => expect(await suggestions()).toEqual(['Food', 'Gifts', 'Home']));
       expect(screen.getByLabelText<HTMLInputElement>('Category').value).toBe('');
+    });
+
+    it('are closed when the transaction is saved with Enter', async () => {
+      getLedgerEntries.mockResolvedValue(RESPONSE);
+      getCategories.mockResolvedValue(['Food', 'Home']);
+      vi.mocked(createLedgerEntry).mockResolvedValue(RENT);
+      renderPage();
+      await waitFor(async () => expect(await suggestions()).toEqual(['Food', 'Home']));
+      await selectGiro();
+      await userEvent.type(screen.getByLabelText('Amount'), '5');
+
+      await userEvent.type(screen.getByLabelText('Category'), 'Foo{Enter}');
+
+      await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Category').value).toBe(''));
+      expect(createLedgerEntry).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('listbox')).toBeNull();
     });
 
     it('do not block the page while they are loading or after they failed', async () => {

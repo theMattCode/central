@@ -78,6 +78,7 @@ describe('Combobox', () => {
 
     expect(onSubmit).toHaveBeenCalledOnce();
     expect(input.value).toBe('App');
+    expect(offered()).toEqual([]);
   });
 
   it('closes on Escape and when the field is left', async () => {

@@ -62,6 +62,9 @@ export function Transactions() {
     });
   };
 
+  /** The entries are below the form, which may be out of view. */
+  const showForm = () => formContainer?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
   const startEdit = (entry: LedgerEntry) => {
     openedForms++;
     setState((current) => {
@@ -70,6 +73,7 @@ export function Transactions() {
       current.formError = null;
       current.notice = null;
     });
+    showForm();
   };
 
   const startRefund = (expense: LedgerEntry) => {
@@ -80,7 +84,7 @@ export function Transactions() {
       current.formError = null;
       current.notice = null;
     });
-    formContainer?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showForm();
   };
 
   const showMonth = (months: number) => {
