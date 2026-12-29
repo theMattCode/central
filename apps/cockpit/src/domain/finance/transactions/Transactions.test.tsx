@@ -162,7 +162,10 @@ describe('Transactions', () => {
     await userEvent.type(screen.getByLabelText('Category'), 'Home');
     await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
 
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    // The form is cleared after deciding on the notice.
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Amount').value).toBe(''));
+    expect(createLedgerEntry).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('keeps the type when its label is clicked', async () => {
@@ -230,6 +233,25 @@ describe('Transactions', () => {
       expect(screen.getByText(/^Refund of Rent, /)).toBeDefined();
       expect(screen.getByLabelText<HTMLInputElement>('Amount').value).toBe('900.00');
     });
+  });
+
+  it('names the transaction that was not saved if another form is open', async () => {
+    let failSaving = () => {};
+    getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [RENT] });
+    vi.mocked(createLedgerEntry).mockReturnValue(
+      new Promise((_resolve, reject) => (failSaving = () => reject(new Error('backend says no')))),
+    );
+    renderPage();
+    await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+    await userEvent.type(screen.getByLabelText('Description'), 'Lunch');
+    await userEvent.type(screen.getByLabelText('Category'), 'Food');
+    await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Refund transaction' }).at(-1)!);
+
+    failSaving();
+
+    expect(await screen.findByText('"Lunch" was not saved: backend says no')).toBeDefined();
+    expect(screen.getByText(/^Refund of Rent, /)).toBeDefined();
   });
 
   it.each<[string, Partial<LedgerEntry>]>([
@@ -615,6 +637,11 @@ describe('Transactions', () => {
     expect(confirm).toHaveBeenCalledWith('Delete "Girokonto → Tagesgeld"?');
     expect(await screen.findByText('still needed')).toBeDefined();
     expect(rowTexts()).toHaveLength(1);
+
+    vi.mocked(deleteLedgerEntry).mockResolvedValue(undefined);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Delete transaction' })[0]);
+    await waitFor(() => expect(deleteLedgerEntry).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText('still needed')).toBeNull());
   });
 });
 

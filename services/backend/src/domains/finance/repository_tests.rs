@@ -635,6 +635,18 @@ async fn rejected_ledger_entries_leave_no_category_behind() {
         .update_ledger_entry(unknown_id, &with_new_category(&account_id))
         .await
         .expect_err("update of an unknown entry");
+    let rejected_link = LedgerEntryDraft {
+        category: Some("New".to_string()),
+        ..reversal_draft(&account_id, Some(unknown_id))
+    };
+    repository
+        .create_ledger_entry(&rejected_link)
+        .await
+        .expect_err("create with an unknown expense");
+    repository
+        .update_ledger_entry(&entry.id, &rejected_link)
+        .await
+        .expect_err("update with an unknown expense");
 
     assert_eq!(category_names(&database).await, ["Food"]);
 }

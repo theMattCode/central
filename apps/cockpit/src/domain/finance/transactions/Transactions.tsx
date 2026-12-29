@@ -93,6 +93,7 @@ export function Transactions() {
     });
     const submittedId = state.editingEntryId;
     const submittedForm = openedForms;
+    const submittedTitle = state.form.description.trim() || 'Transaction';
 
     try {
       const input = toLedgerEntryInput(state.form, { isNew: !submittedId });
@@ -108,7 +109,10 @@ export function Transactions() {
       // Keep the form if another transaction or a refund was opened in the meantime.
       if (openedForms === submittedForm) resetForm();
     } catch (error) {
-      setState((current) => void (current.formError = toErrorMessage(error)));
+      const message = toErrorMessage(error);
+      setState((current) => {
+        current.formError = openedForms === submittedForm ? message : `"${submittedTitle}" was not saved: ${message}`;
+      });
     }
   };
 
@@ -116,7 +120,10 @@ export function Transactions() {
     if (!window.confirm(`Delete "${getEntryTitle(entry)}"?`)) {
       return;
     }
-    setState((current) => void (current.notice = null));
+    setState((current) => {
+      current.formError = null;
+      current.notice = null;
+    });
 
     try {
       await transactions.delete(entry);
