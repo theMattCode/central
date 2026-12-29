@@ -35,7 +35,7 @@ Project names, targets, and commands are listed in [toolchain](./toolchain.md); 
   - `http`: health endpoint, routing, CORS, and request tracing.
   - `context`/`main`: dependency wiring and process bootstrap.
 - Domain-specific code lives under `src/domains/*`.
-- Finance is implemented as `src/domains/finance`, with its transaction use case, PostgreSQL persistence adapter, and HTTP route module on top of the finance foundation model (accounts, ledger, budgets, recurring plans); see [finance domain](./domains/finance.md).
+- Finance is implemented as `src/domains/finance`, with its ledger entry use case, PostgreSQL persistence adapter, and HTTP route module on top of the finance foundation model (accounts, ledger, budgets, recurring plans); see [finance domain](./domains/finance.md).
 - Weather is implemented as `src/domains/weather`, with its own domain model, use case, Open-Meteo adapter, PostgreSQL persistence adapter, and HTTP route module.
 
 ### Assistant Service (`services/assistant`)
@@ -96,10 +96,11 @@ Project names, targets, and commands are listed in [toolchain](./toolchain.md); 
 
 1. Browser opens `/finance/transactions`.
 2. Cockpit server functions call backend finance APIs.
-3. Backend persists manual income and expense transactions in PostgreSQL, each booked on a financial account.
-4. Summaries are computed from transactions filtered by transaction date.
+3. Backend persists income, expenses, expense reversals, and transfers as ledger entries in PostgreSQL. Each is booked on a
+   financial account, a transfer on two.
+4. Summaries are computed from the ledger entries of the shown month. Transfers do not count, reversals reduce the expenses.
 5. Financial accounts are managed on `/finance/accounts` through the same server-function path.
-6. Backend computes account balances from the opening balance and the transactions for the date the browser sends.
+6. Backend computes account balances from the opening balance and the ledger entries for the date the browser sends.
 
 ### Voice
 

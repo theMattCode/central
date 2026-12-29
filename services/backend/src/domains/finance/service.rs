@@ -7,8 +7,8 @@ use crate::domains::finance::accounts::{
     FinancialAccountWithBalanceListResponse,
 };
 use crate::domains::finance::contracts::FinanceDataStore;
-use crate::domains::finance::model::{
-    TransactionDraft, TransactionListResponse, TransactionResponse, TransactionsQuery,
+use crate::domains::finance::ledger::{
+    LedgerEntriesQuery, LedgerEntry, LedgerEntryDraft, LedgerEntryListResponse,
 };
 use crate::error::ApiError;
 
@@ -67,29 +67,29 @@ impl FinanceService {
         Ok(FinancialAccountListResponse { accounts })
     }
 
-    pub async fn list_transactions(
+    pub async fn list_ledger_entries(
         &self,
-        month: &TransactionsQuery,
-    ) -> Result<TransactionListResponse, ApiError> {
-        self.store.list_transactions(month).await
+        query: &LedgerEntriesQuery,
+    ) -> Result<LedgerEntryListResponse, ApiError> {
+        self.store.list_ledger_entries(query).await
     }
 
-    pub async fn create_transaction(
+    pub async fn create_ledger_entry(
         &self,
-        draft: &TransactionDraft,
-    ) -> Result<TransactionResponse, ApiError> {
-        self.store.create_transaction(draft).await
+        draft: &LedgerEntryDraft,
+    ) -> Result<LedgerEntry, ApiError> {
+        self.store.create_ledger_entry(draft).await
     }
 
-    pub async fn update_transaction(
+    pub async fn update_ledger_entry(
         &self,
         id: &str,
-        draft: &TransactionDraft,
-    ) -> Result<TransactionResponse, ApiError> {
-        self.store.update_transaction(id, draft).await
+        draft: &LedgerEntryDraft,
+    ) -> Result<LedgerEntry, ApiError> {
+        self.store.update_ledger_entry(id, draft).await
     }
 
-    pub async fn delete_transaction(&self, id: &str) -> Result<(), ApiError> {
-        self.store.delete_transaction(id).await
+    pub async fn delete_ledger_entry(&self, id: &str) -> Result<(), ApiError> {
+        self.store.delete_ledger_entry(id).await
     }
 }

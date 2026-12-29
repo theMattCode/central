@@ -5,7 +5,7 @@ Central aims to become a comprehensive suite of tools to manage personal life an
 Current implemented slices:
 
 - Cockpit dashboard with weather widgets.
-- Manual finance transactions with income/expense summaries.
+- Manual finance transactions (income, expenses, transfers, and refunds) with monthly summaries.
 - Backend finance and weather APIs backed by PostgreSQL.
 - Assistant, STT, TTS, and LLM services exist behind the opt-in `voice` dev profile; browser voice capture is currently disabled.
 

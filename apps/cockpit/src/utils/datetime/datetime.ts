@@ -37,15 +37,27 @@ export function getCurrentDate(timeZone: string): IsoDate {
   return new Date().toLocaleDateString('sv-SE', { timeZone });
 }
 
-/** The current month up to today. */
-export function getCurrentMonthRange(timeZone: string): IsoDateRange {
-  const today = getCurrentDate(timeZone);
-  return { from: `${today.slice(0, 7)}-01`, to: today };
+/** The first day of the month that is `months` after the month of `date`. */
+export function addMonths(date: IsoDate, months: number): IsoDate {
+  const [year, month] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1 + months, 1)).toISOString().slice(0, 10);
+}
+
+/** The first and the last day of the month of `date`. */
+export function getMonthRange(date: IsoDate): IsoDateRange {
+  const [year, month] = date.split('-').map(Number);
+  // Day 0 is the last day of the month before.
+  return { from: addMonths(date, 0), to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) };
 }
 
 /** Formats a calendar date in the given locale, e.g. `31.12.2026` in German. */
 export function formatDate(date: IsoDate, locale: string): string {
   return new Date(date).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+}
+
+/** Formats the month of a calendar date in the given locale, e.g. `Dezember 2026` in German. */
+export function formatMonth(date: IsoDate, locale: string): string {
+  return new Date(date).toLocaleDateString(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
 const FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {

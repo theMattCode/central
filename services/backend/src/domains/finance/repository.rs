@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
+use chrono::{Datelike, Months, NaiveDate};
 use tokio_postgres::{config::Host, error::SqlState, Client, NoTls, Row};
 use tracing::{error, info, warn};
 
@@ -10,10 +10,11 @@ use crate::domains::finance::accounts::{
 };
 use crate::domains::finance::balances::{AccountBalance, BalanceForecast};
 use crate::domains::finance::contracts::FinanceDataStore;
-use crate::domains::finance::model::{
-    format_amount_minor_units, summarize, MoneyAmount, TransactionDirection, TransactionDraft,
-    TransactionListResponse, TransactionResponse, TransactionsQuery,
+use crate::domains::finance::ledger::{
+    summarize, LedgerEntriesQuery, LedgerEntry, LedgerEntryDraft, LedgerEntryKind,
+    LedgerEntryListResponse, RelatedLedgerEntry,
 };
+use crate::domains::finance::model::{format_amount_minor_units, MoneyAmount};
 use crate::error::ApiError;
 
 const DB_CONNECT_MAX_ATTEMPTS: usize = 10;
@@ -35,8 +36,8 @@ const FINANCIAL_ACCOUNT_COLUMNS: &str = r#"
 
 const FINANCIAL_ACCOUNT_ORDER: &str = "status = 'archived', display_order, name, id";
 
-/// Balances on `$1` with a forecast for `$2`, the last day of the same month. Transactions before
-/// the opening date are already part of the opening balance. The balance columns are null for
+/// Balances on `$1` with a forecast for `$2`, the last day of the same month. Entries before the
+/// opening date are already part of the opening balance. The balance columns are null for
 /// accounts whose opening balance is missing or applies later.
 const SELECT_ACCOUNTS_WITH_BALANCE_SQL: &str = r#"
 SELECT {columns}, current_minor_units, month_end_minor_units, has_upcoming_entries
@@ -53,11 +54,13 @@ LEFT JOIN LATERAL (
   FROM (
     SELECT
       transaction_date,
-      CASE entry_kind WHEN 'income' THEN amount_minor_units ELSE -amount_minor_units END
-        AS signed_minor_units
+      CASE
+        WHEN entry_kind IN ('income', 'expense_reversal') OR transfer_account_id = accounts.id
+          THEN amount_minor_units
+        ELSE -amount_minor_units
+      END AS signed_minor_units
     FROM service_finance.ledger_entries
-    WHERE financial_account_id = accounts.id
-      AND entry_kind IN ('income', 'expense')
+    WHERE accounts.id IN (financial_account_id, transfer_account_id)
       AND entry_status = 'confirmed'
       AND transaction_date BETWEEN accounts.opening_balance_date AND $2
   ) AS entries
@@ -65,10 +68,10 @@ LEFT JOIN LATERAL (
 ORDER BY {order}
 "#;
 
-/// Final select of every transaction query; the queried entry is always aliased `entry`.
-const TRANSACTION_COLUMNS: &str = r#"
+/// Final select of every ledger entry query; the queried entry is always aliased `entry`.
+const LEDGER_ENTRY_COLUMNS: &str = r#"
   entry.id::text AS id,
-  entry.entry_kind AS direction,
+  entry.entry_kind,
   entry.transaction_date,
   entry.description,
   categories.name AS category,
@@ -77,24 +80,32 @@ const TRANSACTION_COLUMNS: &str = r#"
   entry.currency_code,
   entry.financial_account_id::text AS financial_account_id,
   accounts.name AS financial_account_name,
+  entry.transfer_account_id::text AS transfer_account_id,
+  transfer_accounts.name AS transfer_account_name,
+  related.id::text AS related_id,
+  related.description AS related_description,
+  related.transaction_date AS related_transaction_date,
   entry.created_at,
   entry.updated_at
 "#;
 
-const TRANSACTION_JOINS: &str = r#"
+const LEDGER_ENTRY_JOINS: &str = r#"
 LEFT JOIN service_finance.categories
   ON categories.id = entry.category_id
 LEFT JOIN service_finance.financial_accounts AS accounts
   ON accounts.id = entry.financial_account_id
+LEFT JOIN service_finance.financial_accounts AS transfer_accounts
+  ON transfer_accounts.id = entry.transfer_account_id
+LEFT JOIN service_finance.ledger_entries AS related
+  ON related.id = entry.related_ledger_entry_id
 "#;
 
-const SELECT_TRANSACTIONS_SQL: &str = r#"
+const SELECT_LEDGER_ENTRIES_SQL: &str = r#"
 SELECT {columns}
 FROM service_finance.ledger_entries AS entry
 {joins}
 WHERE entry.transaction_date >= $1
   AND entry.transaction_date < $2
-  AND entry.entry_kind IN ('income', 'expense')
   AND entry.entry_status = 'confirmed'
 ORDER BY entry.transaction_date DESC, entry.created_at DESC, entry.id DESC
 "#;
@@ -109,12 +120,31 @@ ON CONFLICT (
 DO UPDATE SET name = EXCLUDED.name, updated_at = now()
 "#;
 
-/// New transactions only go to active EUR accounts; no row comes back otherwise.
-const INSERT_TRANSACTION_SQL: &str = r#"
+/// The entry is only inserted if all references are valid: active EUR accounts and a confirmed
+/// expense, which stays locked so that it can't change meanwhile. The `*_valid` columns tell which
+/// reference was rejected.
+const INSERT_LEDGER_ENTRY_SQL: &str = r#"
 WITH account AS (
   SELECT id, primary_currency_code
   FROM service_finance.financial_accounts
   WHERE id = $7::text::uuid AND status = 'active' AND primary_currency_code = 'EUR'
+),
+transfer_account AS (
+  SELECT id
+  FROM service_finance.financial_accounts
+  WHERE id = $8::text::uuid AND status = 'active' AND primary_currency_code = 'EUR'
+),
+expense AS (
+  SELECT id
+  FROM service_finance.ledger_entries
+  WHERE id = $9::text::uuid AND entry_kind = 'expense' AND entry_status = 'confirmed'
+  FOR SHARE
+),
+validation AS (
+  SELECT
+    EXISTS (SELECT 1 FROM account) AS account_valid,
+    $8::text IS NULL OR EXISTS (SELECT 1 FROM transfer_account) AS transfer_account_valid,
+    $9::text IS NULL OR EXISTS (SELECT 1 FROM expense) AS related_entry_valid
 ),
 category AS (
   SELECT id
@@ -129,6 +159,8 @@ inserted_entry AS (
     entry_status,
     source_type,
     financial_account_id,
+    transfer_account_id,
+    related_ledger_entry_id,
     category_id,
     transaction_date,
     description,
@@ -136,67 +168,101 @@ inserted_entry AS (
     amount_minor_units,
     currency_code
   )
-  SELECT $1, 'confirmed', 'manual', account.id, (SELECT id FROM category), $2, $3, $4, $5,
-    account.primary_currency_code
-  FROM account
+  SELECT $1, 'confirmed', 'manual', account.id, $8::text::uuid, $9::text::uuid,
+    (SELECT id FROM category), $2, $3, $4, $5, account.primary_currency_code
+  FROM account, validation
+  WHERE validation.transfer_account_valid AND validation.related_entry_valid
   RETURNING *
 )
-SELECT {columns}
-FROM inserted_entry AS entry
+SELECT validation.*, {columns}
+FROM validation
+LEFT JOIN inserted_entry AS entry ON true
 {joins}
 "#;
 
-/// Like inserting, but an entry may keep the account it already has even if that account has
-/// been archived since. `found` tells an unknown entry apart from a rejected account.
-const UPDATE_TRANSACTION_SQL: &str = r#"
+/// Like inserting, but an entry may keep an account it already has in the same role even if that
+/// account has been archived since. `found` tells an unknown entry apart from invalid references.
+/// Reversals lose their link if the entry is no longer an expense.
+const UPDATE_LEDGER_ENTRY_SQL: &str = r#"
 WITH target AS (
-  SELECT id, financial_account_id
+  SELECT id, financial_account_id, transfer_account_id
   FROM service_finance.ledger_entries
-  WHERE id = $1::text::uuid
-    AND entry_kind IN ('income', 'expense')
-    AND entry_status = 'confirmed'
+  WHERE id = $10::text::uuid AND entry_status = 'confirmed'
+  FOR UPDATE
 ),
 account AS (
   SELECT accounts.id, accounts.primary_currency_code
   FROM service_finance.financial_accounts AS accounts, target
-  WHERE accounts.id = $8::text::uuid
+  WHERE accounts.id = $7::text::uuid
     AND accounts.primary_currency_code = 'EUR'
     AND (accounts.status = 'active' OR accounts.id = target.financial_account_id)
+),
+transfer_account AS (
+  SELECT accounts.id
+  FROM service_finance.financial_accounts AS accounts, target
+  WHERE accounts.id = $8::text::uuid
+    AND accounts.primary_currency_code = 'EUR'
+    AND (accounts.status = 'active' OR accounts.id = target.transfer_account_id)
+),
+expense AS (
+  SELECT id
+  FROM service_finance.ledger_entries
+  WHERE id = $9::text::uuid
+    AND id <> $10::text::uuid
+    AND entry_kind = 'expense'
+    AND entry_status = 'confirmed'
+  FOR SHARE
+),
+validation AS (
+  SELECT
+    EXISTS (SELECT 1 FROM target) AS found,
+    EXISTS (SELECT 1 FROM account) AS account_valid,
+    $8::text IS NULL OR EXISTS (SELECT 1 FROM transfer_account) AS transfer_account_valid,
+    $9::text IS NULL OR EXISTS (SELECT 1 FROM expense) AS related_entry_valid
 ),
 category AS (
   SELECT id
   FROM service_finance.categories
-  WHERE $7::text IS NOT NULL
+  WHERE $6::text IS NOT NULL
     AND parent_category_id IS NULL
-    AND lower(name) = lower($7::text)
+    AND lower(name) = lower($6::text)
 ),
 updated_entry AS (
   UPDATE service_finance.ledger_entries AS entries
   SET
-    entry_kind = $2,
-    transaction_date = $3,
-    description = $4,
-    note = $5,
-    amount_minor_units = $6,
+    entry_kind = $1,
+    transaction_date = $2,
+    description = $3,
+    note = $4,
+    amount_minor_units = $5,
     category_id = (SELECT id FROM category),
     financial_account_id = account.id,
+    transfer_account_id = $8::text::uuid,
+    related_ledger_entry_id = $9::text::uuid,
     currency_code = account.primary_currency_code,
     updated_at = now()
-  FROM target, account
+  FROM target, account, validation
   WHERE entries.id = target.id
+    AND validation.transfer_account_valid
+    AND validation.related_entry_valid
   RETURNING entries.*
+),
+unlinked_reversals AS (
+  UPDATE service_finance.ledger_entries AS reversals
+  SET related_ledger_entry_id = NULL
+  FROM updated_entry
+  WHERE reversals.related_ledger_entry_id = updated_entry.id
+    AND updated_entry.entry_kind <> 'expense'
 )
-SELECT EXISTS (SELECT 1 FROM target) AS found, {columns}
-FROM (SELECT 1) AS anchor
+SELECT validation.*, {columns}
+FROM validation
 LEFT JOIN updated_entry AS entry ON true
 {joins}
 "#;
 
-const DELETE_TRANSACTION_SQL: &str = r#"
+const DELETE_LEDGER_ENTRY_SQL: &str = r#"
 DELETE FROM service_finance.ledger_entries
-WHERE id = $1::text::uuid
-  AND entry_kind IN ('income', 'expense')
-  AND entry_status = 'confirmed'
+WHERE id = $1::text::uuid AND entry_status = 'confirmed'
 "#;
 
 #[derive(Clone)]
@@ -249,120 +315,116 @@ impl FinanceRepository {
         })
     }
 
-    async fn list_transactions(
+    async fn list_ledger_entries(
         &self,
-        query: &TransactionsQuery,
-    ) -> Result<TransactionListResponse, ApiError> {
+        query: &LedgerEntriesQuery,
+    ) -> Result<LedgerEntryListResponse, ApiError> {
         let rows = self
             .client
             .query(
-                &transaction_sql(SELECT_TRANSACTIONS_SQL),
+                &ledger_entry_sql(SELECT_LEDGER_ENTRIES_SQL),
                 &[&query.start_inclusive, &query.end_exclusive],
             )
             .await
             .map_err(|error| {
                 ApiError::Internal(format!(
-                    "Failed to list finance transactions from {} to {}: {error}",
+                    "Failed to list ledger entries from {} to {}: {error}",
                     query.from, query.to
                 ))
             })?;
 
-        let transactions = rows
+        let entries = rows
             .iter()
-            .map(row_to_transaction)
+            .map(row_to_ledger_entry)
             .collect::<Result<Vec<_>, _>>()?;
 
-        Ok(summarize(query, transactions))
+        Ok(summarize(query, entries))
     }
 
-    async fn create_transaction(
-        &self,
-        draft: &TransactionDraft,
-    ) -> Result<TransactionResponse, ApiError> {
-        self.ensure_category(&draft.category).await?;
-
-        let row = self
-            .client
-            .query_opt(
-                &transaction_sql(INSERT_TRANSACTION_SQL),
-                &[
-                    &draft.direction.as_str(),
-                    &draft.transaction_date,
-                    &draft.description,
-                    &draft.note,
-                    &draft.amount_minor_units,
-                    &draft.category,
-                    &draft.financial_account_id,
-                ],
-            )
-            .await
-            .map_err(|error| match error.code() {
-                Some(&SqlState::INVALID_TEXT_REPRESENTATION) => invalid_transaction_account(),
-                _ => ApiError::Internal(format!("Failed to create finance transaction: {error}")),
-            })?
-            .ok_or_else(invalid_transaction_account)?;
-
-        row_to_transaction(&row)
-    }
-
-    async fn update_transaction(
-        &self,
-        id: &str,
-        draft: &TransactionDraft,
-    ) -> Result<TransactionResponse, ApiError> {
+    async fn create_ledger_entry(&self, draft: &LedgerEntryDraft) -> Result<LedgerEntry, ApiError> {
+        check_reference_ids(draft)?;
         self.ensure_category(&draft.category).await?;
 
         let row = self
             .client
             .query_one(
-                &transaction_sql(UPDATE_TRANSACTION_SQL),
+                &ledger_entry_sql(INSERT_LEDGER_ENTRY_SQL),
                 &[
-                    &id,
-                    &draft.direction.as_str(),
+                    &draft.entry_kind.as_str(),
                     &draft.transaction_date,
                     &draft.description,
                     &draft.note,
                     &draft.amount_minor_units,
                     &draft.category,
                     &draft.financial_account_id,
+                    &draft.transfer_account_id,
+                    &draft.related_ledger_entry_id,
                 ],
             )
             .await
-            .map_err(|error| match error.code() {
-                // Either id may be malformed; a malformed entry id can't match any entry either.
-                Some(&SqlState::INVALID_TEXT_REPRESENTATION) if !is_uuid_like(id) => {
-                    transaction_not_found(id)
-                }
-                Some(&SqlState::INVALID_TEXT_REPRESENTATION) => invalid_transaction_account(),
-                _ => ApiError::Internal(format!(
-                    "Failed to update finance transaction {id}: {error}"
-                )),
+            .map_err(|error| {
+                ApiError::Internal(format!("Failed to create ledger entry: {error}"))
+            })?;
+
+        check_references(&row)?;
+        row_to_ledger_entry(&row)
+    }
+
+    async fn update_ledger_entry(
+        &self,
+        id: &str,
+        draft: &LedgerEntryDraft,
+    ) -> Result<LedgerEntry, ApiError> {
+        if !is_uuid(id) {
+            return Err(ledger_entry_not_found(id));
+        }
+        check_reference_ids(draft)?;
+        self.ensure_category(&draft.category).await?;
+
+        let row = self
+            .client
+            .query_one(
+                &ledger_entry_sql(UPDATE_LEDGER_ENTRY_SQL),
+                &[
+                    &draft.entry_kind.as_str(),
+                    &draft.transaction_date,
+                    &draft.description,
+                    &draft.note,
+                    &draft.amount_minor_units,
+                    &draft.category,
+                    &draft.financial_account_id,
+                    &draft.transfer_account_id,
+                    &draft.related_ledger_entry_id,
+                    &id,
+                ],
+            )
+            .await
+            .map_err(|error| {
+                ApiError::Internal(format!("Failed to update ledger entry {id}: {error}"))
             })?;
 
         if !row.get::<_, bool>("found") {
-            return Err(transaction_not_found(id));
+            return Err(ledger_entry_not_found(id));
         }
-        if row.get::<_, Option<String>>("id").is_none() {
-            return Err(invalid_transaction_account());
-        }
-
-        row_to_transaction(&row)
+        check_references(&row)?;
+        row_to_ledger_entry(&row)
     }
 
-    async fn delete_transaction(&self, id: &str) -> Result<(), ApiError> {
+    async fn delete_ledger_entry(&self, id: &str) -> Result<(), ApiError> {
+        if !is_uuid(id) {
+            return Err(ledger_entry_not_found(id));
+        }
+
         let affected_rows = self
             .client
-            .execute(DELETE_TRANSACTION_SQL, &[&id])
+            .execute(DELETE_LEDGER_ENTRY_SQL, &[&id])
             .await
-            .map_err(|error| match error.code() {
-                Some(&SqlState::INVALID_TEXT_REPRESENTATION) => transaction_not_found(id),
-                _ => ApiError::Internal(format!(
-                    "Failed to delete finance transaction {id}: {error}"
-                )),
+            .map_err(|error| {
+                ApiError::Internal(format!("Failed to delete ledger entry {id}: {error}"))
             })?;
 
         if affected_rows == 0 {
-            return Err(transaction_not_found(id));
+            return Err(ledger_entry_not_found(id));
         }
 
         Ok(())
@@ -384,24 +446,59 @@ impl FinanceRepository {
     }
 }
 
-fn transaction_sql(template: &str) -> String {
+fn ledger_entry_sql(template: &str) -> String {
     template
-        .replace("{columns}", TRANSACTION_COLUMNS)
-        .replace("{joins}", TRANSACTION_JOINS)
+        .replace("{columns}", LEDGER_ENTRY_COLUMNS)
+        .replace("{joins}", LEDGER_ENTRY_JOINS)
 }
 
-fn transaction_not_found(id: &str) -> ApiError {
-    ApiError::NotFound(format!("Finance transaction {id} was not found"))
+fn ledger_entry_not_found(id: &str) -> ApiError {
+    ApiError::NotFound(format!("Ledger entry {id} was not found"))
 }
 
-fn invalid_transaction_account() -> ApiError {
-    ApiError::BadRequest(
-        "Field financialAccountId must reference an active EUR financial account".to_string(),
-    )
+fn invalid_account(field: &str) -> ApiError {
+    ApiError::BadRequest(format!(
+        "Field {field} must reference an active EUR financial account"
+    ))
 }
 
-/// Cheap shape check to tell which of two id parameters PostgreSQL could not parse.
-fn is_uuid_like(value: &str) -> bool {
+fn invalid_related_entry() -> ApiError {
+    ApiError::BadRequest("Field relatedLedgerEntryId must reference another expense".to_string())
+}
+
+/// A malformed id can't match anything, so it is reported like an unknown one. PostgreSQL would
+/// not tell which id it could not parse.
+fn check_reference_ids(draft: &LedgerEntryDraft) -> Result<(), ApiError> {
+    let is_valid = |id: &Option<String>| id.as_deref().is_none_or(is_uuid);
+    if !is_uuid(&draft.financial_account_id) {
+        return Err(invalid_account("financialAccountId"));
+    }
+    if !is_valid(&draft.transfer_account_id) {
+        return Err(invalid_account("transferAccountId"));
+    }
+    if !is_valid(&draft.related_ledger_entry_id) {
+        return Err(invalid_related_entry());
+    }
+
+    Ok(())
+}
+
+/// Reads the `*_valid` columns of an insert or update.
+fn check_references(row: &Row) -> Result<(), ApiError> {
+    if !row.get::<_, bool>("account_valid") {
+        return Err(invalid_account("financialAccountId"));
+    }
+    if !row.get::<_, bool>("transfer_account_valid") {
+        return Err(invalid_account("transferAccountId"));
+    }
+    if !row.get::<_, bool>("related_entry_valid") {
+        return Err(invalid_related_entry());
+    }
+
+    Ok(())
+}
+
+fn is_uuid(value: &str) -> bool {
     value.len() == 36
         && value.chars().enumerate().all(|(index, char)| match index {
             8 | 13 | 18 | 23 => char == '-',
@@ -409,28 +506,34 @@ fn is_uuid_like(value: &str) -> bool {
         })
 }
 
-fn row_to_transaction(row: &Row) -> Result<TransactionResponse, ApiError> {
-    let direction: String = row.get("direction");
-    let amount_minor_units: i64 = row.get("amount_minor_units");
-    let currency_code: String = row.get::<_, String>("currency_code").trim().to_string();
+fn row_to_ledger_entry(row: &Row) -> Result<LedgerEntry, ApiError> {
+    let entry_kind = row.get::<_, &str>("entry_kind");
+    let entry_kind = LedgerEntryKind::try_from(entry_kind)
+        .map_err(|_| ApiError::Internal(format!("Unsupported ledger entry kind: {entry_kind}")))?;
+    let related_ledger_entry =
+        row.get::<_, Option<String>>("related_id")
+            .map(|id| RelatedLedgerEntry {
+                id,
+                description: row.get("related_description"),
+                transaction_date: row.get("related_transaction_date"),
+            });
 
-    Ok(TransactionResponse {
+    Ok(LedgerEntry {
         id: row.get("id"),
-        direction: TransactionDirection::try_from(direction)?,
-        transaction_date: row.get::<_, NaiveDate>("transaction_date"),
-        amount: format_amount_minor_units(amount_minor_units),
-        currency_code,
+        entry_kind,
+        transaction_date: row.get("transaction_date"),
+        amount: format_amount_minor_units(row.get("amount_minor_units")),
+        currency_code: row.get::<_, String>("currency_code").trim().to_string(),
         description: row.get("description"),
         category: row.get("category"),
         note: row.get("note"),
         financial_account_id: row.get("financial_account_id"),
-        financial_account_name: row
-            .get::<_, Option<String>>("financial_account_name")
-            .ok_or_else(|| {
-                ApiError::Internal("Transaction has no financial account".to_string())
-            })?,
-        created_at: row.get::<_, DateTime<Utc>>("created_at"),
-        updated_at: row.get::<_, DateTime<Utc>>("updated_at"),
+        financial_account_name: row.get("financial_account_name"),
+        transfer_account_id: row.get("transfer_account_id"),
+        transfer_account_name: row.get("transfer_account_name"),
+        related_ledger_entry,
+        created_at: row.get("created_at"),
+        updated_at: row.get("updated_at"),
     })
 }
 
@@ -456,30 +559,27 @@ fn redact_database_target(database_url: &str) -> String {
 
 #[async_trait::async_trait]
 impl FinanceDataStore for FinanceRepository {
-    async fn list_transactions(
+    async fn list_ledger_entries(
         &self,
-        month: &TransactionsQuery,
-    ) -> Result<TransactionListResponse, ApiError> {
-        FinanceRepository::list_transactions(self, month).await
+        query: &LedgerEntriesQuery,
+    ) -> Result<LedgerEntryListResponse, ApiError> {
+        FinanceRepository::list_ledger_entries(self, query).await
     }
 
-    async fn create_transaction(
-        &self,
-        draft: &TransactionDraft,
-    ) -> Result<TransactionResponse, ApiError> {
-        FinanceRepository::create_transaction(self, draft).await
+    async fn create_ledger_entry(&self, draft: &LedgerEntryDraft) -> Result<LedgerEntry, ApiError> {
+        FinanceRepository::create_ledger_entry(self, draft).await
     }
 
-    async fn update_transaction(
+    async fn update_ledger_entry(
         &self,
         id: &str,
-        draft: &TransactionDraft,
-    ) -> Result<TransactionResponse, ApiError> {
-        FinanceRepository::update_transaction(self, id, draft).await
+        draft: &LedgerEntryDraft,
+    ) -> Result<LedgerEntry, ApiError> {
+        FinanceRepository::update_ledger_entry(self, id, draft).await
     }
 
-    async fn delete_transaction(&self, id: &str) -> Result<(), ApiError> {
-        FinanceRepository::delete_transaction(self, id).await
+    async fn delete_ledger_entry(&self, id: &str) -> Result<(), ApiError> {
+        FinanceRepository::delete_ledger_entry(self, id).await
     }
 }
 

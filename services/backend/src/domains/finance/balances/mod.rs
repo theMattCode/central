@@ -11,7 +11,7 @@ use crate::error::ApiError;
 #[serde(rename_all = "camelCase")]
 pub struct AccountBalance {
     pub current: MoneyAmount,
-    /// Only present if transactions are recorded after the date in the same month.
+    /// Only present if ledger entries are recorded after the date in the same month.
     pub month_end_forecast: Option<BalanceForecast>,
 }
 

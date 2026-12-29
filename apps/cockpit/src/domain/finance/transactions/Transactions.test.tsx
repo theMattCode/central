@@ -4,24 +4,24 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FinancialAccountWithBalance } from '@/domain/finance/accounts/model.ts';
-import type { FinanceClient, TransactionsResponse } from '@/domain/finance/financeClient.ts';
+import type { FinanceClient, LedgerEntriesResponse } from '@/domain/finance/financeClient.ts';
 import { FinanceClientProvider } from '@/domain/finance/FinanceClientContext.tsx';
 import { Transactions } from '@/domain/finance/transactions/Transactions.tsx';
-import { createCashTransaction } from '@/domain/finance/transactions/api.ts';
-import type { Transaction } from '@/domain/finance/transactions/model.ts';
+import { createLedgerEntry, deleteLedgerEntry, updateLedgerEntry } from '@/domain/finance/transactions/api.ts';
+import type { LedgerEntry } from '@/domain/finance/transactions/model.ts';
 
 vi.mock('@/domain/finance/transactions/api.ts', () => ({
-  createCashTransaction: vi.fn(),
-  deleteCashTransaction: vi.fn(),
-  updateCashTransaction: vi.fn(),
+  createLedgerEntry: vi.fn(),
+  deleteLedgerEntry: vi.fn(),
+  updateLedgerEntry: vi.fn(),
 }));
 
 const EUR = (amount: string) => ({ amount, currencyCode: 'EUR' });
-const RESPONSE: TransactionsResponse = {
+const RESPONSE: LedgerEntriesResponse = {
   from: '2026-05-01',
   to: '2026-05-31',
   summary: { incomeTotal: EUR('100.00'), expenseTotal: EUR('25.00'), netTotal: EUR('75.00') },
-  transactions: [],
+  entries: [],
 };
 const GIRO: FinancialAccountWithBalance = {
   id: 'giro',
@@ -36,28 +36,54 @@ const GIRO: FinancialAccountWithBalance = {
   createdAt: '2026-05-01T10:00:00Z',
   updatedAt: '2026-05-01T10:00:00Z',
 };
-const RENT: Transaction = {
+const SAVINGS: FinancialAccountWithBalance = { ...GIRO, id: 'savings', name: 'Tagesgeld', displayOrder: 1 };
+const OLD: FinancialAccountWithBalance = {
+  ...GIRO,
+  id: 'old',
+  name: 'Altkonto',
+  displayOrder: 2,
+  status: 'archived',
+  archivedAt: '2026-05-01T10:00:00Z',
+};
+const RENT: LedgerEntry = {
   id: 'rent',
-  direction: 'expense',
+  entryKind: 'expense',
   transactionDate: '2026-05-02',
   amount: '900.00',
   currencyCode: 'EUR',
   description: 'Rent',
+  category: null,
+  note: null,
   financialAccountId: 'giro',
   financialAccountName: 'Girokonto',
+  transferAccountId: null,
+  transferAccountName: null,
+  relatedLedgerEntry: null,
   createdAt: '2026-05-02T10:00:00Z',
   updatedAt: '2026-05-02T10:00:00Z',
 };
 
-const getTransactions = vi.fn<FinanceClient['getTransactions']>();
+const TRANSFER: LedgerEntry = {
+  ...RENT,
+  id: 'transfer',
+  entryKind: 'transfer',
+  description: null,
+  transferAccountId: 'savings',
+  transferAccountName: 'Tagesgeld',
+};
+
+const getLedgerEntries = vi.fn<FinanceClient['getLedgerEntries']>();
 const getAccounts = vi.fn<FinanceClient['getAccounts']>();
-const client = { getAccounts, getTransactions } as Partial<FinanceClient> as FinanceClient;
+const client = { getAccounts, getLedgerEntries } as Partial<FinanceClient> as FinanceClient;
 
 describe('Transactions', () => {
   beforeEach(() => {
-    getTransactions.mockReset();
+    getLedgerEntries.mockReset();
     getAccounts.mockReset();
-    getAccounts.mockResolvedValue([GIRO]);
+    getAccounts.mockResolvedValue([GIRO, SAVINGS, OLD]);
+    for (const write of [createLedgerEntry, updateLedgerEntry, deleteLedgerEntry]) vi.mocked(write).mockReset();
+    // jsdom does not implement scrolling.
+    Element.prototype.scrollIntoView = vi.fn();
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -67,7 +93,7 @@ describe('Transactions', () => {
   });
 
   it('requests the transactions again on retry', async () => {
-    getTransactions.mockRejectedValueOnce(new Error('transactions failed')).mockResolvedValue(RESPONSE);
+    getLedgerEntries.mockRejectedValueOnce(new Error('transactions failed')).mockResolvedValue(RESPONSE);
     renderPage();
     expect(await screen.findByText('transactions failed')).toBeDefined();
 
@@ -75,11 +101,11 @@ describe('Transactions', () => {
 
     expect(await screen.findByText('Income')).toBeDefined();
     expect(screen.queryByText('transactions failed')).toBeNull();
-    expect(getTransactions).toHaveBeenCalledTimes(2);
+    expect(getLedgerEntries).toHaveBeenCalledTimes(2);
   });
 
   it('shows the latest error if the retry fails differently', async () => {
-    getTransactions
+    getLedgerEntries
       .mockRejectedValueOnce(new Error('first failure'))
       .mockRejectedValueOnce(new Error('second failure'))
       .mockResolvedValue(RESPONSE);
@@ -99,13 +125,10 @@ describe('Transactions', () => {
     ['en-US', ['€1,100.00', '€900.00', '€200.00'], 'May 2, 2026', '-€900.00', 'May 3, 2026', '+€1,100.00'],
   ])('formats amounts and dates for %s', async (locale, totals, rentDate, rent, salaryDate, salary) => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(locale);
-    getTransactions.mockResolvedValue({
+    getLedgerEntries.mockResolvedValue({
       ...RESPONSE,
       summary: { incomeTotal: EUR('1100.00'), expenseTotal: EUR('900.00'), netTotal: EUR('200.00') },
-      transactions: [
-        RENT,
-        { ...RENT, id: 'salary', direction: 'income', transactionDate: '2026-05-03', amount: '1100.00' },
-      ],
+      entries: [RENT, { ...RENT, id: 'salary', entryKind: 'income', transactionDate: '2026-05-03', amount: '1100.00' }],
     });
     renderPage();
     await screen.findByText('Income');
@@ -121,34 +144,36 @@ describe('Transactions', () => {
 
   it('tells that a saved transaction is outside of the shown dates', async () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
-    getTransactions.mockResolvedValue(RESPONSE);
-    vi.mocked(createCashTransaction).mockResolvedValue(RENT);
+    getLedgerEntries.mockResolvedValue(RESPONSE);
+    vi.mocked(createLedgerEntry).mockResolvedValue(RENT);
     renderPage();
     await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
     fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2020-01-15' } });
+    await userEvent.type(screen.getByLabelText('Category'), 'Home');
 
     await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
 
     expect((await screen.findByRole('status')).textContent).toMatch(
-      /^Saved\. The list does not show 15\.01\.2020, only \d{2}\.\d{2}\.\d{4} to \d{2}\.\d{2}\.\d{4}\.$/,
+      /^Saved\. The list does not show 15\.01\.2020, only \p{L}+ \d{4}\.$/u,
     );
 
     await userEvent.selectOptions(screen.getByLabelText('Account'), 'Girokonto');
+    await userEvent.type(screen.getByLabelText('Category'), 'Home');
     await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
 
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   });
 
-  it('keeps the direction when its label is clicked', async () => {
-    getTransactions.mockResolvedValue(RESPONSE);
+  it('keeps the type when its label is clicked', async () => {
+    getLedgerEntries.mockResolvedValue(RESPONSE);
     renderPage();
     const income = await screen.findByRole('radio', { name: 'Einnahme' });
     await userEvent.click(income);
 
-    await userEvent.click(screen.getByText('Direction'));
+    await userEvent.click(screen.getByText('Type'));
 
     expect(income.getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('radiogroup', { name: 'Direction' })).toBeDefined();
+    expect(screen.getByRole('radiogroup', { name: 'Type' })).toBeDefined();
     expect(screen.getByRole('radio', { name: 'Ausgabe' })).toBeDefined();
   });
 
@@ -156,11 +181,12 @@ describe('Transactions', () => {
     let finishSaving: () => void;
 
     beforeEach(async () => {
-      getTransactions.mockResolvedValue({ ...RESPONSE, transactions: [RENT] });
-      vi.mocked(createCashTransaction).mockReturnValue(new Promise((resolve) => (finishSaving = () => resolve(RENT))));
+      getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [RENT] });
+      vi.mocked(createLedgerEntry).mockReturnValue(new Promise((resolve) => (finishSaving = () => resolve(RENT))));
       renderPage();
       await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
       await userEvent.type(screen.getByLabelText('Description'), 'Lunch');
+      await userEvent.type(screen.getByLabelText('Category'), 'Food');
       await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
     });
 
@@ -187,11 +213,291 @@ describe('Transactions', () => {
       finishSaving();
 
       // The list was requested on load and again after saving; the submit button is unlocked when that is done.
-      await waitFor(() => expect(getTransactions).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(getLedgerEntries).toHaveBeenCalledTimes(2));
       await waitFor(() => expect(document.querySelector<HTMLButtonElement>('[type=submit]')?.disabled).toBe(false));
       expect(screen.getByLabelText<HTMLInputElement>('Description').value).toBe('Rent');
       expect(screen.getByRole('button', { name: 'Cancel edit' })).toBeDefined();
     });
+  });
+
+  describe('transfers', () => {
+    it('are created with two accounts and without the fields of other types', async () => {
+      getLedgerEntries.mockResolvedValue(RESPONSE);
+      vi.mocked(createLedgerEntry).mockResolvedValue(TRANSFER);
+      renderPage();
+      await userEvent.type(await screen.findByLabelText('Category'), 'left over');
+      await userEvent.click(screen.getByRole('radio', { name: 'Umbuchung' }));
+      expect(screen.queryByLabelText('Category')).toBeNull();
+      expect(screen.queryByLabelText('Account')).toBeNull();
+      fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2026-05-04' } });
+      await userEvent.selectOptions(await screen.findByLabelText('From account'), 'Girokonto');
+      await userEvent.selectOptions(screen.getByLabelText('To account'), 'Girokonto');
+
+      await userEvent.type(screen.getByLabelText('Amount'), '900{Enter}');
+      expect(await screen.findByText('Select two different accounts.')).toBeDefined();
+      expect(createLedgerEntry).not.toHaveBeenCalled();
+
+      await userEvent.selectOptions(screen.getByLabelText('To account'), 'Tagesgeld');
+      await userEvent.type(screen.getByLabelText('Amount'), '{Enter}');
+      await waitFor(() => expect(createLedgerEntry).toHaveBeenCalledTimes(1));
+      expect(sentData(createLedgerEntry)).toEqual({
+        entryKind: 'transfer',
+        transactionDate: '2026-05-04',
+        amount: '900',
+        financialAccountId: 'giro',
+        transferAccountId: 'savings',
+      });
+    });
+
+    it('are listed with both accounts and a neutral amount', async () => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
+      getLedgerEntries.mockResolvedValue({
+        ...RESPONSE,
+        entries: [TRANSFER, { ...TRANSFER, id: 'named', description: 'Vacation' }],
+      });
+      renderPage();
+      await screen.findByText('Income');
+
+      expect(rowTexts()).toEqual([
+        '02.05.2026-Girokonto → Tagesgeld-900,00 €',
+        '02.05.2026VacationGirokonto → Tagesgeld-900,00 €',
+      ]);
+      const text = pageText();
+      expect(text).toContain('Girokonto → Tagesgeld02.05.2026900,00 €');
+      expect(text).toContain('Vacation02.05.2026 - Girokonto → Tagesgeld900,00 €');
+      const amount = screen.getAllByText((content) => content.startsWith('900,00'))[0];
+      expect(amount.className).not.toMatch(/emerald|rose/);
+    });
+
+    it('keep an archived destination when they are edited', async () => {
+      getLedgerEntries.mockResolvedValue({
+        ...RESPONSE,
+        entries: [{ ...TRANSFER, transferAccountId: 'old', transferAccountName: 'Altkonto' }],
+      });
+      renderPage();
+      await userEvent.click((await screen.findAllByRole('button', { name: 'Edit transaction' }))[0]);
+
+      expect(screen.getByRole('radio', { name: 'Umbuchung' }).getAttribute('aria-checked')).toBe('true');
+      expect(screen.getByLabelText<HTMLSelectElement>('From account').value).toBe('giro');
+      const destination = screen.getByLabelText<HTMLSelectElement>('To account');
+      expect(destination.value).toBe('old');
+      expect(destination.selectedOptions[0].textContent).toBe('Altkonto (archived)');
+      expect(screen.getByLabelText<HTMLInputElement>('Amount').value).toBe('900.00');
+    });
+
+    it('can replace an expense', async () => {
+      getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [{ ...RENT, category: 'Home' }] });
+      vi.mocked(updateLedgerEntry).mockResolvedValue(TRANSFER);
+      renderPage();
+      await userEvent.click((await screen.findAllByRole('button', { name: 'Edit transaction' }))[0]);
+      expect(screen.getByLabelText<HTMLInputElement>('Category').value).toBe('Home');
+
+      await userEvent.click(screen.getByRole('radio', { name: 'Umbuchung' }));
+      await userEvent.selectOptions(screen.getByLabelText('To account'), 'Tagesgeld');
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(updateLedgerEntry).toHaveBeenCalledTimes(1));
+      expect(sentData(updateLedgerEntry)).toEqual({
+        id: 'rent',
+        entryKind: 'transfer',
+        transactionDate: '2026-05-02',
+        amount: '900.00',
+        description: 'Rent',
+        financialAccountId: 'giro',
+        transferAccountId: 'savings',
+      });
+    });
+  });
+
+  describe('refunds', () => {
+    const REFUND: LedgerEntry = {
+      ...RENT,
+      id: 'refund',
+      entryKind: 'expense_reversal',
+      amount: '50.00',
+      description: 'Too much rent',
+      relatedLedgerEntry: { id: 'rent', description: 'Rent', transactionDate: '2026-04-02' },
+    };
+
+    async function openRefund(expense: LedgerEntry) {
+      getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [expense] });
+      vi.mocked(createLedgerEntry).mockResolvedValue(REFUND);
+      renderPage();
+      // Wait for the accounts, so that the account can be taken over.
+      await screen.findByLabelText('Account');
+      await screen.findByRole('option', { name: 'Tagesgeld' });
+      await userEvent.click(screen.getAllByRole('button', { name: 'Refund transaction' })[0]);
+    }
+
+    it('are prefilled from the expense and linked to it', async () => {
+      await openRefund({ ...RENT, category: 'Home', note: 'May' });
+
+      expect(screen.getByRole('radio', { name: 'Erstattung' }).getAttribute('aria-checked')).toBe('true');
+      expect(screen.getByText(/^Refund of Rent, /)).toBeDefined();
+      expect(screen.getByLabelText<HTMLInputElement>('Description').value).toBe('Rent');
+      expect(screen.getByLabelText<HTMLInputElement>('Category').value).toBe('Home');
+      expect(screen.getByLabelText<HTMLInputElement>('Note').value).toBe('');
+      expect(screen.getByLabelText<HTMLSelectElement>('Account').value).toBe('giro');
+      const today = new Date().toLocaleDateString('sv-SE');
+      expect(screen.getByLabelText<HTMLInputElement>('Date').value).toBe(today);
+
+      const amount = screen.getByLabelText('Amount');
+      await userEvent.clear(amount);
+      await userEvent.type(amount, '50{Enter}');
+
+      await waitFor(() => expect(createLedgerEntry).toHaveBeenCalledTimes(1));
+      expect(sentData(createLedgerEntry)).toEqual({
+        entryKind: 'expense_reversal',
+        transactionDate: today,
+        amount: '50',
+        description: 'Rent',
+        category: 'Home',
+        financialAccountId: 'giro',
+        relatedLedgerEntryId: 'rent',
+      });
+    });
+
+    it('can be saved without the link', async () => {
+      await openRefund(RENT);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Remove link' }));
+      expect(screen.queryByText(/^Refund of Rent, /)).toBeNull();
+      await userEvent.type(screen.getByLabelText('Amount'), '{Enter}');
+
+      await waitFor(() => expect(createLedgerEntry).toHaveBeenCalledTimes(1));
+      expect(sentData(createLedgerEntry)).not.toHaveProperty('relatedLedgerEntryId');
+    });
+
+    it('do not take over an archived account', async () => {
+      await openRefund({ ...RENT, financialAccountId: 'old', financialAccountName: 'Altkonto' });
+
+      expect(screen.getByLabelText<HTMLSelectElement>('Account').value).toBe('');
+      expect(screen.queryByRole('option', { name: /Altkonto/ })).toBeNull();
+    });
+
+    it('are listed with their expense and only offered for expenses', async () => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
+      getLedgerEntries.mockResolvedValue({
+        ...RESPONSE,
+        entries: [
+          REFUND,
+          { ...REFUND, id: 'standalone', relatedLedgerEntry: null },
+          { ...RENT, id: 'salary', entryKind: 'income' },
+          TRANSFER,
+        ],
+      });
+      renderPage();
+      await screen.findByText('Income');
+
+      expect(rowTexts().slice(0, 2)).toEqual([
+        '02.05.2026Too much rentRefund of Rent, 02.04.2026Girokonto-+50,00 €',
+        '02.05.2026Too much rentGirokonto-+50,00 €',
+      ]);
+      expect(screen.queryByRole('button', { name: 'Refund transaction' })).toBeNull();
+    });
+
+    it('keep their link when they are edited', async () => {
+      getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [REFUND] });
+      vi.mocked(updateLedgerEntry).mockResolvedValue(REFUND);
+      renderPage();
+      await userEvent.click((await screen.findAllByRole('button', { name: 'Edit transaction' }))[0]);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(updateLedgerEntry).toHaveBeenCalledTimes(1));
+      expect(sentData(updateLedgerEntry)).toMatchObject({ id: 'refund', relatedLedgerEntryId: 'rent' });
+    });
+  });
+
+  describe('month selection', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-15T12:00:00Z') });
+      getLedgerEntries.mockImplementation(async ({ from, to }) => ({
+        ...RESPONSE,
+        from,
+        to,
+        entries: [{ ...RENT, id: from, description: `Entry of ${from}`, transactionDate: to }],
+      }));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([
+      ['de-DE', 'Januar 2027', 'Dezember 2026'],
+      ['en-US', 'January 2027', 'December 2026'],
+    ])('shows whole months for %s', async (locale, january, december) => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue(locale);
+      renderPage();
+      // Dated after today.
+      expect((await screen.findAllByText('Entry of 2027-01-01')).length).toBeGreaterThan(0);
+      expect(getLedgerEntries).toHaveBeenLastCalledWith({ from: '2027-01-01', to: '2027-01-31' });
+      expect(screen.getByRole('heading', { name: january })).toBeDefined();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+
+      expect((await screen.findAllByText('Entry of 2026-12-01')).length).toBeGreaterThan(0);
+      expect(getLedgerEntries).toHaveBeenLastCalledWith({ from: '2026-12-01', to: '2026-12-31' });
+      expect(screen.getByRole('heading', { name: december })).toBeDefined();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Next month' }));
+      expect((await screen.findAllByText('Entry of 2027-01-01')).length).toBeGreaterThan(0);
+    });
+
+    it('keeps the form and removes the notice', async () => {
+      vi.mocked(createLedgerEntry).mockResolvedValue(RENT);
+      renderPage();
+      await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+      fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2026-12-24' } });
+      await userEvent.type(screen.getByLabelText('Category'), 'Gifts');
+      await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
+      expect(await screen.findByRole('status')).toBeDefined();
+      await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Amount').value).toBe(''));
+      await userEvent.type(screen.getByLabelText('Description'), 'Half done');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+
+      await screen.findAllByText('Entry of 2026-12-01');
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.getByLabelText<HTMLInputElement>('Description').value).toBe('Half done');
+    });
+
+    it('can be left when a month fails to load', async () => {
+      getLedgerEntries.mockRejectedValueOnce(new Error('January failed'));
+      renderPage();
+      expect(await screen.findByText('January failed')).toBeDefined();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+
+      expect((await screen.findAllByText('Entry of 2026-12-01')).length).toBeGreaterThan(0);
+      expect(screen.queryByText('January failed')).toBeNull();
+    });
+  });
+
+  it('keeps the input and shows the message when saving fails', async () => {
+    getLedgerEntries.mockResolvedValue(RESPONSE);
+    vi.mocked(createLedgerEntry).mockRejectedValue(new Error('backend says no'));
+    renderPage();
+    await userEvent.selectOptions(await screen.findByLabelText('Account'), 'Girokonto');
+    await userEvent.type(screen.getByLabelText('Category'), 'Food');
+    await userEvent.type(screen.getByLabelText('Amount'), '5{Enter}');
+
+    expect(await screen.findByText('backend says no')).toBeDefined();
+    expect(screen.getByLabelText<HTMLInputElement>('Amount').value).toBe('5');
+  });
+
+  it('names a transfer when asking to delete it and shows why deleting failed', async () => {
+    getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [TRANSFER] });
+    vi.mocked(deleteLedgerEntry).mockRejectedValue(new Error('still needed'));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderPage();
+
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Delete transaction' }))[0]);
+
+    expect(confirm).toHaveBeenCalledWith('Delete "Girokonto → Tagesgeld"?');
+    expect(await screen.findByText('still needed')).toBeDefined();
+    expect(rowTexts()).toHaveLength(1);
   });
 });
 
@@ -201,4 +507,21 @@ function renderPage() {
       <Transactions />
     </FinanceClientProvider>
   ));
+}
+
+/** What a server function was called with, without the fields that are not sent. */
+function sentData(write: unknown): unknown {
+  return JSON.parse(JSON.stringify(vi.mocked(write as (options: { data: unknown }) => void).mock.lastCall?.[0].data));
+}
+
+function pageText(): string {
+  return document.body.textContent.replaceAll('\u00a0', ' ');
+}
+
+/** The rows of the table for large screens without its header. */
+function rowTexts(): string[] {
+  return screen
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => row.textContent.replaceAll('\u00a0', ' '));
 }

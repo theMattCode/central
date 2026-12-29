@@ -11,10 +11,11 @@ Backend code: `services/backend/src/domains/finance`. Cockpit code: `apps/cockpi
 - **Implemented end to end:**
   - **Financial Accounts**: create, edit, reorder, archive, and restore (`/api/v1/finance/accounts`, Cockpit route
     `/finance/accounts`), with an optional **Opening Balance**, the **Current Balance**, and a **Month-End Forecast**.
-  - Manual **Income** and **Expense** **Transactions** with summaries, each booked on a **Financial Account**
-    (`/api/v1/finance/transactions`, Cockpit route `/finance/transactions`). They are stored as **Ledger Entries**.
-- **Modelled, not yet exposed:** **Category** hierarchy, **Transfers**, **Balance Snapshots**, **Budgets**, and
-  **Recurring Plans**. Their schema and backend types exist and are under active development.
+  - Manual **Transactions** of every kind with monthly summaries: **Income**, **Expenses**, **Expense Reversals**, and
+    **Transfers** (`/api/v1/finance/ledger-entries`, Cockpit route `/finance/transactions`). They are stored as
+    **Ledger Entries**.
+- **Modelled, not yet exposed:** **Category** hierarchy, **Balance Snapshots**, **Budgets**, and **Recurring Plans**.
+  Their schema and backend types exist and are under active development.
 
 ## Language
 
@@ -28,8 +29,8 @@ The single persisted record of a money movement. Its kind is `income`, `expense`
 _Avoid_: Entry, item, booking
 
 **Transaction**:
-The API and UI term for an **Income** or **Expense** **Ledger Entry** recorded by the user.
-_Avoid_: Using it for transfers or reversals
+The UI term for a **Ledger Entry** of any kind recorded by the user. The API and the code say ledger entry.
+_Avoid_: Using it for candidates
 
 **Income**:
 A ledger entry that increases available money.
@@ -40,11 +41,13 @@ A ledger entry that decreases available money.
 _Avoid_: Spending, cost
 
 **Expense Reversal**:
-A ledger entry that undoes all or part of an earlier **Expense**, for example a refund. It can reference the original entry.
-_Avoid_: Negative expense
+A ledger entry that undoes all or part of an earlier **Expense**, for example a refund. It increases the account balance
+and reduces the expense total, which can become negative. The UI calls it a refund.
+_Avoid_: Negative expense, income
 
 **Transfer**:
-A ledger entry that moves money between two **Financial Accounts** without changing net worth.
+A ledger entry that moves money from a source to a destination **Financial Account** without changing net worth. It counts
+neither as **Income** nor as **Expense**. Paying a credit card bill is a transfer to the `credit` account.
 _Avoid_: Income plus expense pair
 
 **Entry Status**:
@@ -74,8 +77,9 @@ for every account type. Stored on the account itself.
 _Avoid_: Initial amount, start amount
 
 **Current Balance**:
-The **Opening Balance** plus **Income** minus **Expenses** dated from the opening date through today. Earlier
-**Transactions** are already part of the **Opening Balance**. Unknown without an **Opening Balance** and before its date.
+The **Opening Balance** plus **Income**, **Expense Reversals**, and incoming **Transfers**, minus **Expenses** and
+outgoing **Transfers**, dated from the opening date through today. Earlier **Transactions** are already part of the
+**Opening Balance**. Unknown without an **Opening Balance** and before its date.
 
 **Month-End Forecast**:
 The balance on the last day of the current month, including **Transactions** already recorded for the days after today.
@@ -96,15 +100,19 @@ An expected income, expense, or transfer on a weekly, monthly, or yearly schedul
 
 - A **Ledger Entry** has exactly one kind; a single movement is never both **Income** and **Expense**
 - A **Ledger Entry** has one positive **Amount**, one **Currency**, and one user-selected **Transaction Date**
-- A **Ledger Entry** belongs to zero or one **Category**
-- An **Income** or **Expense** belongs to exactly one **Financial Account**, and its **Currency** is that account's
+- A **Ledger Entry** belongs to zero or one **Category**; a **Transfer** has none, and new **Income** and **Expenses**
+  need one. Existing entries without a **Category** stay valid and editable
+- Every kind except a **Transfer** has a description
+- An **Income**, **Expense**, or **Expense Reversal** belongs to exactly one **Financial Account**, and its **Currency** is that account's
   primary **Currency**
 - New entries can only be booked on `active` **Financial Accounts**; existing entries keep their account when it is
   archived
 - The primary **Currency** of a **Financial Account** can't change once entries reference it
 - A **Financial Account** has at most one **Opening Balance**, in its primary **Currency**
-- A **Transfer** references a source and a destination **Financial Account**
-- An **Expense Reversal** can reference the **Expense** it reverses
+- A **Transfer** references a source and a destination **Financial Account**, which differ and have the same **Currency**.
+  Each account applies its own opening date to it
+- An **Expense Reversal** can reference the **Expense** it reverses. The reference is only informative: the amounts are not
+  compared, and the reversal may use another account. It is removed when the **Expense** is deleted or changes its kind
 - A **Budget** covers one month and **Currency** and has at most one **Budget Allocation** per **Category**
 
 ## Example dialogue
@@ -117,6 +125,9 @@ An expected income, expense, or transfer on a weekly, monthly, or yearly schedul
 >
 > **Dev:** "A refund arrives for last month's purchase. Is that **Income**?"
 > **Domain expert:** "No, it is an **Expense Reversal** that references the original **Expense**."
+>
+> **Dev:** "Money moves from the checking to the savings account. Is that an **Expense** and an **Income**?"
+> **Domain expert:** "No, it is one **Transfer**. Both balances change, the totals of the month don't."
 
 > **Dev:** "The account was opened with 1,000 on December 28. An expense from last week is entered later. Does it lower
 > the **Current Balance**?"

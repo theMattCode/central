@@ -3,17 +3,17 @@
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import { createStore, Errored, flush, Loading } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Summary, Transaction, TransactionInput } from '@/domain/finance/transactions/model.ts';
+import type { LedgerEntry, LedgerEntryInput, Summary } from '@/domain/finance/transactions/model.ts';
 import { useTransactions, type TransactionsResource } from '@/domain/finance/transactions/data.ts';
-import { type FinanceClient, type TransactionsResponse } from '@/domain/finance/financeClient.ts';
+import { type FinanceClient, type LedgerEntriesResponse } from '@/domain/finance/financeClient.ts';
 import { FinanceClientProvider } from '@/domain/finance/FinanceClientContext.tsx';
 import type { IsoDateRange } from '@/utils/datetime/datetime.ts';
-import { createCashTransaction, updateCashTransaction } from '@/domain/finance/transactions/api.ts';
+import { createLedgerEntry, deleteLedgerEntry, updateLedgerEntry } from '@/domain/finance/transactions/api.ts';
 
 vi.mock('@/domain/finance/transactions/api.ts', () => ({
-  createCashTransaction: vi.fn(),
-  deleteCashTransaction: vi.fn(),
-  updateCashTransaction: vi.fn(),
+  createLedgerEntry: vi.fn(),
+  deleteLedgerEntry: vi.fn(),
+  updateLedgerEntry: vi.fn(),
 }));
 
 const TEST_SUMMARY: Summary = {
@@ -22,52 +22,52 @@ const TEST_SUMMARY: Summary = {
   netTotal: { amount: '75.00', currencyCode: 'EUR' },
 };
 
-const getTransactionsMock = vi.fn<FinanceClient['getTransactions']>();
+const getLedgerEntriesMock = vi.fn<FinanceClient['getLedgerEntries']>();
 
 describe('useTransactions', () => {
-  const createCashTransactionMock = vi.mocked(createCashTransaction);
+  const createLedgerEntryMock = vi.mocked(createLedgerEntry);
 
   beforeEach(() => {
-    getTransactionsMock.mockReset();
-    createCashTransactionMock.mockReset();
-    getTransactionsMock.mockResolvedValue(response([]));
+    getLedgerEntriesMock.mockReset();
+    createLedgerEntryMock.mockReset();
+    getLedgerEntriesMock.mockResolvedValue(response([]));
   });
 
   afterEach(cleanup);
 
   it('loads and derives transaction categories through a loading boundary', async () => {
     const transactions = [
-      createTransaction({ id: 'groceries', category: 'Groceries' }),
-      createTransaction({ id: 'salary', direction: 'income', category: 'Salary' }),
-      createTransaction({ id: 'repeat-groceries', category: 'Groceries' }),
+      createEntry({ id: 'groceries', category: 'Groceries' }),
+      createEntry({ id: 'salary', entryKind: 'income', category: 'Salary' }),
+      createEntry({ id: 'repeat-groceries', category: 'Groceries' }),
     ];
-    getTransactionsMock.mockResolvedValueOnce(response(transactions));
+    getLedgerEntriesMock.mockResolvedValueOnce(response(transactions));
 
     renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
 
     expect(screen.getByText('Loading transactions...')).toBeDefined();
     expect(await screen.findByText('groceries,salary,repeat-groceries')).toBeDefined();
     expect(screen.getByTestId('categories').textContent).toBe('Groceries,Salary');
-    expect(getTransactionsMock).toHaveBeenCalledWith({ from: '2026-05-01', to: '2026-05-31' });
+    expect(getLedgerEntriesMock).toHaveBeenCalledWith({ from: '2026-05-01', to: '2026-05-31' });
   });
 
   it('reloads the current date range', async () => {
-    getTransactionsMock
-      .mockResolvedValueOnce(response([createTransaction({ id: 'initial' })]))
-      .mockResolvedValueOnce(response([createTransaction({ id: 'reloaded' })]));
+    getLedgerEntriesMock
+      .mockResolvedValueOnce(response([createEntry({ id: 'initial' })]))
+      .mockResolvedValueOnce(response([createEntry({ id: 'reloaded' })]));
     const resource = renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
     expect(await screen.findByText('initial')).toBeDefined();
 
     await resource().reload();
 
     expect(await screen.findByText('reloaded')).toBeDefined();
-    expect(getTransactionsMock).toHaveBeenCalledTimes(2);
+    expect(getLedgerEntriesMock).toHaveBeenCalledTimes(2);
   });
 
   it('fetches again when the date range changes', async () => {
     const [dateRange, setDateRange] = createStore({ from: '2026-05-01', to: '2026-05-31' });
     renderTransactions(dateRange);
-    await waitFor(() => expect(getTransactionsMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getLedgerEntriesMock).toHaveBeenCalledTimes(1));
 
     setDateRange((current) => {
       current.from = '2026-06-01';
@@ -75,26 +75,26 @@ describe('useTransactions', () => {
     });
     flush();
 
-    await waitFor(() => expect(getTransactionsMock).toHaveBeenCalledTimes(2));
-    expect(getTransactionsMock).toHaveBeenLastCalledWith({ from: '2026-06-01', to: '2026-06-30' });
+    await waitFor(() => expect(getLedgerEntriesMock).toHaveBeenCalledTimes(2));
+    expect(getLedgerEntriesMock).toHaveBeenLastCalledWith({ from: '2026-06-01', to: '2026-06-30' });
   });
 
   it('routes load failures to an error boundary', async () => {
-    getTransactionsMock.mockRejectedValueOnce(new Error('transactions unavailable'));
+    getLedgerEntriesMock.mockRejectedValueOnce(new Error('transactions unavailable'));
     renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
 
     expect(await screen.findByText('transactions unavailable')).toBeDefined();
   });
 
   it('shows an optimistic create and reconciles it with refreshed server data', async () => {
-    const saved = createTransaction({ id: 'saved', description: 'Lunch' });
-    getTransactionsMock.mockResolvedValueOnce(response([])).mockResolvedValueOnce(response([saved]));
+    const saved = createEntry({ id: 'saved', description: 'Lunch' });
+    getLedgerEntriesMock.mockResolvedValueOnce(response([])).mockResolvedValueOnce(response([saved]));
     let resolveCreate: (() => void) | undefined;
-    createCashTransactionMock.mockReturnValueOnce(new Promise((resolve) => (resolveCreate = () => resolve(saved))));
+    createLedgerEntryMock.mockReturnValueOnce(new Promise((resolve) => (resolveCreate = () => resolve(saved))));
     const resource = renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
     await screen.findByTestId('transactions');
 
-    const createPromise = resource().create(transactionInput({ description: 'Lunch' }));
+    const createPromise = resource().create(entryInput({ description: 'Lunch' }));
     flush();
 
     expect(screen.getByTestId('transactions').textContent).toContain('optimistic-');
@@ -108,11 +108,11 @@ describe('useTransactions', () => {
   });
 
   it('does not show an optimistic create outside of the date range', async () => {
-    getTransactionsMock.mockResolvedValue(response([createTransaction({ id: 'first' })]));
+    getLedgerEntriesMock.mockResolvedValue(response([createEntry({ id: 'first' })]));
     const resource = renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
     await screen.findByText('first');
 
-    const createPromise = resource().create(transactionInput({ transactionDate: '2026-04-30' }));
+    const createPromise = resource().create(entryInput({ transactionDate: '2026-04-30' }));
     flush();
 
     expect(resource().isMutating()).toBe(true);
@@ -121,28 +121,28 @@ describe('useTransactions', () => {
   });
 
   it('removes a transaction at once when it is moved out of the date range', async () => {
-    getTransactionsMock.mockResolvedValue(response([createTransaction({ id: 'first' })]));
-    vi.mocked(updateCashTransaction).mockReturnValueOnce(new Promise(() => {}));
+    getLedgerEntriesMock.mockResolvedValue(response([createEntry({ id: 'first' })]));
+    vi.mocked(updateLedgerEntry).mockReturnValueOnce(new Promise(() => {}));
     const resource = renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
     await screen.findByText('first');
 
-    void resource().update('first', transactionInput({ transactionDate: '2026-06-01' }));
+    void resource().update('first', entryInput({ transactionDate: '2026-06-01' }));
     flush();
 
     expect(screen.getByTestId('transactions').textContent).toBe('');
   });
 
   it('calculates optimistic totals without floating-point rounding errors', async () => {
-    getTransactionsMock.mockResolvedValueOnce(
+    getLedgerEntriesMock.mockResolvedValueOnce(
       response([
-        createTransaction({ id: 'first', amount: '0.10', direction: 'income' }),
-        createTransaction({ id: 'second', amount: '0.20', direction: 'income' }),
+        createEntry({ id: 'first', amount: '0.10', entryKind: 'income' }),
+        createEntry({ id: 'second', amount: '0.20', entryKind: 'income' }),
       ]),
     );
     const resource = renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
     await screen.findByText('first,second');
 
-    const createPromise = resource().create(transactionInput({ amount: '0.10' }));
+    const createPromise = resource().create(entryInput({ amount: '0.10' }));
     flush();
 
     expect(resource().data.summary.incomeTotal.amount).toBe('0.30');
@@ -151,12 +151,81 @@ describe('useTransactions', () => {
 
     await createPromise;
   });
+
+  describe('with every kind of entry', () => {
+    const ENTRIES = [
+      createEntry({ id: 'income', entryKind: 'income', amount: '100.10' }),
+      createEntry({ id: 'expense', amount: '30.20' }),
+      createEntry({ id: 'reversal', entryKind: 'expense_reversal', amount: '10.10' }),
+      createEntry({ id: 'transfer', entryKind: 'transfer', amount: '500.00', transferAccountId: 'savings' }),
+    ];
+    const transferInput = entryInput({ entryKind: 'transfer', description: undefined, transferAccountId: 'savings' });
+
+    async function load() {
+      getLedgerEntriesMock.mockResolvedValue(response(ENTRIES));
+      for (const write of [createLedgerEntry, updateLedgerEntry, deleteLedgerEntry]) {
+        vi.mocked(write as () => Promise<unknown>).mockReturnValue(new Promise(() => {}));
+      }
+      const resource = renderTransactions({ from: '2026-05-01', to: '2026-05-31' });
+      await screen.findByText('income,expense,reversal,transfer');
+      return resource;
+    }
+
+    function totals(resource: TransactionsResource) {
+      const { incomeTotal, expenseTotal, netTotal } = resource.data.summary;
+      return [incomeTotal.amount, expenseTotal.amount, netTotal.amount];
+    }
+
+    it.each([
+      ['income', entryInput({ entryKind: 'income' }), ['110.10', '20.10', '90.00']],
+      ['an expense', entryInput(), ['100.10', '30.10', '70.00']],
+      ['a reversal', entryInput({ entryKind: 'expense_reversal', amount: '50' }), ['100.10', '-29.90', '130.00']],
+      ['a transfer', transferInput, ['100.10', '20.10', '80.00']],
+    ])('updates the totals at once when creating %s', async (_label, input, expected) => {
+      const resource = await load();
+
+      void resource().create(input);
+      flush();
+
+      expect(totals(resource())).toEqual(expected);
+    });
+
+    it('updates the totals at once when an expense becomes a transfer', async () => {
+      const resource = await load();
+
+      void resource().update('expense', transferInput);
+      flush();
+
+      expect(totals(resource())).toEqual(['100.10', '-10.10', '110.20']);
+      expect(resource().data.entries[1]).toMatchObject({
+        id: 'expense',
+        entryKind: 'transfer',
+        description: null,
+        category: null,
+        transferAccountId: 'savings',
+      });
+    });
+
+    it.each([
+      [0, ['0.00', '20.10', '-20.10']],
+      [1, ['100.10', '-10.10', '110.20']],
+      [2, ['100.10', '30.20', '69.90']],
+      [3, ['100.10', '20.10', '80.00']],
+    ])('updates the totals at once when deleting entry %i', async (index, expected) => {
+      const resource = await load();
+
+      void resource().delete(ENTRIES[index]);
+      flush();
+
+      expect(totals(resource())).toEqual(expected);
+    });
+  });
 });
 
 function renderTransactions(dateRange: IsoDateRange): () => TransactionsResource {
   let resource: TransactionsResource | undefined;
   const financeClient: FinanceClient = {
-    getTransactions: getTransactionsMock,
+    getLedgerEntries: getLedgerEntriesMock,
     getAccounts: () => Promise.reject(new Error('not used by transactions')),
     createAccount: () => Promise.reject(new Error('not used by transactions')),
     updateAccount: () => Promise.reject(new Error('not used by transactions')),
@@ -183,44 +252,44 @@ function TransactionsHarness(props: { dateRange: IsoDateRange; onResource: (valu
   return (
     <Errored fallback={(error) => <span>{String((error() as Error).message)}</span>}>
       <Loading fallback={<span>Loading transactions...</span>}>
-        <span data-testid="transactions">
-          {resource.data.transactions.map((transaction) => transaction.id).join(',')}
-        </span>
+        <span data-testid="transactions">{resource.data.entries.map((entry) => entry.id).join(',')}</span>
         <span data-testid="categories">{resource.data.categories.join(',')}</span>
       </Loading>
     </Errored>
   );
 }
 
-function response(transactions: Transaction[]): TransactionsResponse {
-  return { from: '2026-05-01', to: '2026-05-31', summary: TEST_SUMMARY, transactions };
+function response(entries: LedgerEntry[]): LedgerEntriesResponse {
+  return { from: '2026-05-01', to: '2026-05-31', summary: TEST_SUMMARY, entries };
 }
 
-function createTransaction(partial: Partial<Transaction> & Pick<Transaction, 'id'>): Transaction {
+function createEntry(partial: Partial<LedgerEntry> & Pick<LedgerEntry, 'id'>): LedgerEntry {
   return {
-    id: partial.id,
-    direction: partial.direction ?? 'expense',
-    transactionDate: partial.transactionDate ?? '2026-05-12',
-    amount: partial.amount ?? '10.00',
-    currencyCode: partial.currencyCode ?? 'EUR',
-    description: partial.description ?? 'Test transaction',
-    category: partial.category,
-    note: partial.note,
-    financialAccountId: partial.financialAccountId ?? 'giro',
-    financialAccountName: partial.financialAccountName ?? 'Girokonto',
-    createdAt: partial.createdAt ?? '2026-05-12T10:00:00Z',
-    updatedAt: partial.updatedAt ?? '2026-05-12T10:00:00Z',
+    entryKind: 'expense',
+    transactionDate: '2026-05-12',
+    amount: '10.00',
+    currencyCode: 'EUR',
+    description: 'Test transaction',
+    category: null,
+    note: null,
+    financialAccountId: 'giro',
+    financialAccountName: 'Girokonto',
+    transferAccountId: null,
+    transferAccountName: null,
+    relatedLedgerEntry: null,
+    createdAt: '2026-05-12T10:00:00Z',
+    updatedAt: '2026-05-12T10:00:00Z',
+    ...partial,
   };
 }
 
-function transactionInput(partial: Partial<TransactionInput> = {}): TransactionInput {
+function entryInput(partial: Partial<LedgerEntryInput> = {}): LedgerEntryInput {
   return {
-    direction: partial.direction ?? 'expense',
-    transactionDate: partial.transactionDate ?? '2026-05-12',
-    amount: partial.amount ?? '10.00',
-    description: partial.description ?? 'Test transaction',
-    category: partial.category,
-    note: partial.note,
-    financialAccountId: partial.financialAccountId ?? 'giro',
+    entryKind: 'expense',
+    transactionDate: '2026-05-12',
+    amount: '10.00',
+    description: 'Test transaction',
+    financialAccountId: 'giro',
+    ...partial,
   };
 }

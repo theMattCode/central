@@ -16,6 +16,27 @@ pub struct TestDatabase {
 
 impl TestDatabase {
     pub async fn start() -> Self {
+        Self::start_with(|_| true).await
+    }
+
+    /// Applies only the migrations numbered lower than `migration`, e.g. `0008`.
+    pub async fn start_before(migration: &str) -> Self {
+        Self::start_with(|file_name| file_name < migration).await
+    }
+
+    /// Applies the remaining migrations after `start_before`.
+    pub async fn apply_migrations_from(&self, migration: &str) {
+        apply_sql_files(
+            &self.url,
+            sorted_sql_files(&postgres_dir().join("migrations"))
+                .into_iter()
+                .filter(|file| file_name(file) >= migration)
+                .collect(),
+        )
+        .await;
+    }
+
+    async fn start_with(is_included: impl Fn(&str) -> bool) -> Self {
         let container = Postgres::default()
             .with_tag(POSTGRES_TAG)
             .start()
@@ -28,7 +49,13 @@ impl TestDatabase {
             .expect("test container port");
         let url = format!("postgres://postgres:postgres@{host}:{port}/postgres");
 
-        apply_sql_files(&url).await;
+        let mut files = sorted_sql_files(&postgres_dir().join("init"));
+        files.extend(
+            sorted_sql_files(&postgres_dir().join("migrations"))
+                .into_iter()
+                .filter(|file| is_included(file_name(file))),
+        );
+        apply_sql_files(&url, files).await;
 
         Self {
             _container: container,
@@ -41,18 +68,21 @@ impl TestDatabase {
     }
 }
 
-async fn apply_sql_files(url: &str) {
+fn postgres_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../i12e/postgres")
+}
+
+fn file_name(path: &Path) -> &str {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .expect("UTF-8 file name")
+}
+
+async fn apply_sql_files(url: &str, files: Vec<PathBuf>) {
     let (client, connection) = tokio_postgres::connect(url, NoTls)
         .await
         .expect("connect to PostgreSQL test container");
     tokio::spawn(connection);
-
-    let postgres_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../i12e/postgres");
-    let files = [
-        sorted_sql_files(&postgres_dir.join("init")),
-        sorted_sql_files(&postgres_dir.join("migrations")),
-    ]
-    .concat();
 
     for file in files {
         let sql = std::fs::read_to_string(&file)

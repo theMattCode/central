@@ -6,6 +6,8 @@ type Props = {
   /** `null` while the accounts are loading or after loading failed. */
   accounts: FinancialAccount[] | null;
   error?: string | null;
+  /** Tells the two accounts of a transfer apart; `Account` by default. */
+  label?: string;
   /** Only accounts in this currency can be picked. */
   currencyCode: string;
   value: string;
@@ -19,6 +21,7 @@ const SELECT_CLASS_NAME = 'w-full rounded-md glass-control px-3 py-2 text-(--col
  * account that is already assigned stays selectable even if it has been archived since.
  */
 export function AccountPicker(props: Props) {
+  const label = () => props.label ?? 'Account';
   const selectable = createMemo(() =>
     (props.accounts ?? []).filter(
       (account) => account.status === 'active' && account.primaryCurrencyCode === props.currencyCode,
@@ -35,7 +38,7 @@ export function AccountPicker(props: Props) {
         // Disabled until the accounts are known; submitting without an account is caught when building the input.
         <div class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
           <label class="flex flex-col gap-1">
-            Account
+            {label()}
             <select disabled class={SELECT_CLASS_NAME}>
               <option value="">{props.error ? 'No accounts' : 'Loading accounts...'}</option>
             </select>
@@ -60,7 +63,7 @@ export function AccountPicker(props: Props) {
         }
       >
         <label class="w-full flex flex-col gap-1 text-sm text-(--color-txt-sec)">
-          Account
+          {label()}
           {/* Options carry the selection so it survives the options rendering after the select. */}
           <select required class={SELECT_CLASS_NAME} onChange={(event) => props.onChange(event.currentTarget.value)}>
             <option value="" disabled selected={!props.value}>

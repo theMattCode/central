@@ -1,25 +1,22 @@
-use crate::domains::finance::model::{
-    TransactionDraft, TransactionListResponse, TransactionResponse, TransactionsQuery,
+use crate::domains::finance::ledger::{
+    LedgerEntriesQuery, LedgerEntry, LedgerEntryDraft, LedgerEntryListResponse,
 };
 use crate::error::ApiError;
 
 #[async_trait::async_trait]
 pub trait FinanceDataStore: Send + Sync {
-    async fn list_transactions(
+    async fn list_ledger_entries(
         &self,
-        month: &TransactionsQuery,
-    ) -> Result<TransactionListResponse, ApiError>;
+        query: &LedgerEntriesQuery,
+    ) -> Result<LedgerEntryListResponse, ApiError>;
 
-    async fn create_transaction(
-        &self,
-        draft: &TransactionDraft,
-    ) -> Result<TransactionResponse, ApiError>;
+    async fn create_ledger_entry(&self, draft: &LedgerEntryDraft) -> Result<LedgerEntry, ApiError>;
 
-    async fn update_transaction(
+    async fn update_ledger_entry(
         &self,
         id: &str,
-        draft: &TransactionDraft,
-    ) -> Result<TransactionResponse, ApiError>;
+        draft: &LedgerEntryDraft,
+    ) -> Result<LedgerEntry, ApiError>;
 
-    async fn delete_transaction(&self, id: &str) -> Result<(), ApiError>;
+    async fn delete_ledger_entry(&self, id: &str) -> Result<(), ApiError>;
 }
