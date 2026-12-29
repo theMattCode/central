@@ -31,13 +31,16 @@ export function Transactions() {
   const categories = useCategories();
 
   let formContainer: HTMLDivElement | undefined;
-  /** Counts the entries and refunds opened in the form, to notice one opened while another is being saved. */
+  let monthNavigation: HTMLDivElement | undefined;
+  /** Counts how often the form got other content or was cancelled, to notice that while an entry is being saved. */
   let openedForms = 0;
 
   const [state, setState] = createStore({
     form: createEmptyLedgerEntryFormState(untrack(() => getCurrentDate(timeZone()))),
     editingEntryId: null as string | null,
     formError: null as string | null,
+    /** Shown above the list, because it does not concern the content of the form. */
+    deleteError: null as string | null,
     /** Tells that a saved transaction is missing in the list on purpose. */
     notice: null as string | null,
   });
@@ -65,12 +68,18 @@ export function Transactions() {
   /** The entries are below the form, which may be out of view. */
   const showForm = () => formContainer?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
+  const cancelForm = () => {
+    openedForms++;
+    resetForm();
+  };
+
   const startEdit = (entry: LedgerEntry) => {
     openedForms++;
     setState((current) => {
       current.editingEntryId = entry.id;
       current.form = toLedgerEntryFormState(entry);
       current.formError = null;
+      current.deleteError = null;
       current.notice = null;
     });
     showForm();
@@ -82,19 +91,24 @@ export function Transactions() {
       current.editingEntryId = null;
       current.form = createRefundFormState(expense, getCurrentDate(timeZone()));
       current.formError = null;
+      current.deleteError = null;
       current.notice = null;
     });
     showForm();
   };
 
   const showMonth = (months: number) => {
-    setState((current) => void (current.notice = null));
+    setState((current) => {
+      current.deleteError = null;
+      current.notice = null;
+    });
     moveByMonths(months);
   };
 
   const submitForm = async () => {
     setState((current) => {
       current.formError = null;
+      current.deleteError = null;
       current.notice = null;
     });
     const submittedId = state.editingEntryId;
@@ -130,6 +144,7 @@ export function Transactions() {
     }
     setState((current) => {
       current.formError = null;
+      current.deleteError = null;
       current.notice = null;
     });
 
@@ -142,7 +157,9 @@ export function Transactions() {
         setState((current) => void (current.form.relatedLedgerEntry = null));
       }
     } catch (error) {
-      setState((current) => void (current.formError = toErrorMessage(error)));
+      const message = `"${getEntryTitle(entry)}" was not deleted: ${toErrorMessage(error)}`;
+      setState((current) => void (current.deleteError = message));
+      monthNavigation?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -158,7 +175,7 @@ export function Transactions() {
           error={state.formError}
           form={state.form}
           isSubmitting={transactions.isMutating()}
-          onCancel={resetForm}
+          onCancel={cancelForm}
           onChange={(form) => setState((current) => void (current.form = form))}
           onSubmit={submitForm}
         />
@@ -168,7 +185,7 @@ export function Transactions() {
           {state.notice}
         </p>
       </Show>
-      <div class="w-full flex items-center justify-between gap-2">
+      <div ref={monthNavigation} class="w-full flex items-center justify-between gap-2">
         <Button
           type="button"
           aria-label="Previous month"
@@ -179,6 +196,14 @@ export function Transactions() {
         <h2 class="text-lg font-semibold">{formatMonth(dateRange.from, locale())}</h2>
         <Button type="button" aria-label="Next month" title="Next month" icon={NextIcon} onClick={() => showMonth(1)} />
       </div>
+      <Show when={state.deleteError}>
+        <p
+          class="w-full rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300"
+          role="alert"
+        >
+          {state.deleteError}
+        </p>
+      </Show>
       <Loading fallback={<p class="text-sm text-(--color-txt-sec)">Loading transactions...</p>}>
         <ResultBoundary
           error={transactions.error()}

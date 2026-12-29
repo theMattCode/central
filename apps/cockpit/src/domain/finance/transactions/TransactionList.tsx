@@ -8,6 +8,7 @@ import {
   formatAccounts,
   formatRefundedExpense,
   getEntryTitle,
+  isBeingCreated,
   type LedgerEntry,
   type LedgerEntryKind,
 } from '@/domain/finance/transactions/model.ts';
@@ -107,17 +108,19 @@ function RefundedExpense(props: { entry: LedgerEntry; class: string }) {
 }
 
 function EntryActions(props: EntryProps) {
+  const isDisabled = () => isBeingCreated(props.entry);
+
   return (
     <div class="flex justify-end gap-1">
       <Show when={props.entry.entryKind === 'expense'}>
-        <IconButton label="Refund transaction" onClick={() => props.onRefund(props.entry)}>
+        <IconButton label="Refund transaction" disabled={isDisabled()} onClick={() => props.onRefund(props.entry)}>
           <Icon icon={RefundIcon} class="h-5 w-5" />
         </IconButton>
       </Show>
-      <IconButton label="Edit transaction" onClick={() => props.onEdit(props.entry)}>
+      <IconButton label="Edit transaction" disabled={isDisabled()} onClick={() => props.onEdit(props.entry)}>
         <Icon icon={EditIcon} class="h-5 w-5" />
       </IconButton>
-      <IconButton label="Delete transaction" onClick={() => props.onDelete(props.entry)}>
+      <IconButton label="Delete transaction" disabled={isDisabled()} onClick={() => props.onDelete(props.entry)}>
         <Icon icon={DeleteIcon} class="h-5 w-5" />
       </IconButton>
     </div>
@@ -184,13 +187,14 @@ function TransactionCard(props: EntryProps) {
   );
 }
 
-function IconButton(props: { children: JSX.Element; label: string; onClick: () => void }) {
+function IconButton(props: { children: JSX.Element; disabled: boolean; label: string; onClick: () => void }) {
   return (
     <button
       type="button"
       aria-label={props.label}
       title={props.label}
-      class="rounded-md p-2 text-(--color-txt-sec) hover:bg-(--color-pri)/10 hover:text-(--color-pri)"
+      disabled={props.disabled}
+      class="rounded-md p-2 text-(--color-txt-sec) disabled:opacity-50 enabled:hover:bg-(--color-pri)/10 enabled:hover:text-(--color-pri)"
       onClick={props.onClick}
     >
       {props.children}

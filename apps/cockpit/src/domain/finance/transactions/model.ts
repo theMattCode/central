@@ -157,3 +157,15 @@ export function getEntryTitle(entry: LedgerEntry): string {
 export function formatRefundedExpense(expense: RelatedLedgerEntry, locale: string): string {
   return `Refund of ${expense.description}, ${formatDate(expense.transactionDate, locale)}`;
 }
+
+const TEMPORARY_ID_PREFIX = 'optimistic-';
+
+/** Id of a new entry that is shown before the backend has saved it. */
+export function createTemporaryId(): string {
+  return `${TEMPORARY_ID_PREFIX}${crypto.randomUUID()}`;
+}
+
+/** The backend does not know the id of such an entry, so it can't be changed, deleted or refunded yet. */
+export function isBeingCreated(entry: LedgerEntry): boolean {
+  return entry.id.startsWith(TEMPORARY_ID_PREFIX);
+}

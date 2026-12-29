@@ -8,6 +8,7 @@ import {
   type Accessor,
   type Store,
 } from 'solid-js';
+import { createTemporaryId } from '@/domain/finance/transactions/model.ts';
 import type {
   LedgerEntry,
   LedgerEntryInput,
@@ -162,7 +163,7 @@ function toOptimisticEntry(input: LedgerEntryInput, data: TransactionsData, prev
   const keepsExpense = previousExpense && previousExpense.id === input.relatedLedgerEntryId;
 
   return {
-    id: previous?.id ?? `optimistic-${crypto.randomUUID()}`,
+    id: previous?.id ?? createTemporaryId(),
     entryKind: input.entryKind,
     transactionDate: input.transactionDate,
     amount: input.amount,

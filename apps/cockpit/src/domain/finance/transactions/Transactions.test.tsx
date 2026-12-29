@@ -202,7 +202,7 @@ describe('Transactions', () => {
       expect(amount.matches(':disabled')).toBe(true);
       expect(screen.getByLabelText('Account').matches(':disabled')).toBe(true);
       // Browsers take the focus from a disabled field. jsdom does not, not even with `blur()`, so move it away.
-      const editButton = screen.getAllByRole('button', { name: 'Edit transaction' })[0];
+      const editButton = screen.getAllByRole('button', { name: 'Edit transaction' }).at(-1)!;
       editButton.focus();
       editButton.blur();
       expect(document.activeElement).toBe(document.body);
@@ -212,6 +212,13 @@ describe('Transactions', () => {
       await waitFor(() => expect(amount.value).toBe(''));
       expect(amount.matches(':disabled')).toBe(false);
       expect(document.activeElement).toBe(amount);
+    });
+
+    it('offers no actions for it until it is saved', () => {
+      for (const name of ['Refund transaction', 'Edit transaction', 'Delete transaction']) {
+        const [ofNewEntry, ofSavedEntry] = screen.getAllByRole<HTMLButtonElement>('button', { name });
+        expect([ofNewEntry.disabled, ofSavedEntry.disabled], name).toEqual([true, false]);
+      }
     });
 
     it('keeps a transaction that was opened for editing in the meantime', async () => {
@@ -236,6 +243,22 @@ describe('Transactions', () => {
       expect(screen.getByText(/^Refund of Rent, /)).toBeDefined();
       expect(screen.getByLabelText<HTMLInputElement>('Amount').value).toBe('900.00');
     });
+  });
+
+  it('names the transaction that was not saved if editing was cancelled meanwhile', async () => {
+    let failSaving = () => {};
+    getLedgerEntries.mockResolvedValue({ ...RESPONSE, entries: [RENT] });
+    vi.mocked(updateLedgerEntry).mockReturnValue(
+      new Promise((_resolve, reject) => (failSaving = () => reject(new Error('backend says no')))),
+    );
+    renderPage();
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Edit transaction' }))[0]);
+    await userEvent.type(screen.getByLabelText('Note'), 'May{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel edit' }));
+
+    failSaving();
+
+    expect(await screen.findByText('"Rent" was not saved: backend says no')).toBeDefined();
   });
 
   it('names the transaction that was not saved if another form is open', async () => {
@@ -703,13 +726,15 @@ describe('Transactions', () => {
     await userEvent.click((await screen.findAllByRole('button', { name: 'Delete transaction' }))[0]);
 
     expect(confirm).toHaveBeenCalledWith('Delete "Girokonto → Tagesgeld"?');
-    expect(await screen.findByText('still needed')).toBeDefined();
+    const message = '"Girokonto → Tagesgeld" was not deleted: still needed';
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
     expect(rowTexts()).toHaveLength(1);
 
     vi.mocked(deleteLedgerEntry).mockResolvedValue(undefined);
     await userEvent.click(screen.getAllByRole('button', { name: 'Delete transaction' })[0]);
     await waitFor(() => expect(deleteLedgerEntry).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByText('still needed')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 });
 
